@@ -183,3 +183,47 @@ def draw_error(d, msg):
     d.set_pen(RED)
     d.rectangle(X0 - 14, H - 20, W - X0 + 14, 20)
     _text(d, msg[:60], X0 - 8, H - 16, 1, WHITE)
+
+
+def draw_portail(d, nom, mot_de_passe, ip, erreur=None, delai_min=10):
+    """Ecran du portail de configuration du Wi-Fi (voir portail.py)."""
+    d.set_pen(BG)
+    d.clear()
+    x, y = 40, 30
+    _text(d, "Configuration du Wi-Fi", x, y, 4)
+    y += 50
+    if erreur:
+        ls = lignes(d, erreur, W - 2 * x, 2)[:2]
+        d.set_pen(RED)
+        d.rectangle(0, y - 6, W, 22 * len(ls) + 8)
+        for l in ls:
+            _text(d, l, x, y, 2, WHITE)
+            y += 22
+        y += 12
+    else:
+        _text_grey(d, "Le cadre ne connait pas encore votre box.", x, y, 2)
+        y += 34
+    etapes = (
+        ("1.", "Sur votre telephone, connectez-vous au reseau Wi-Fi :"),
+        (None, nom),
+        (None, "mot de passe : " + mot_de_passe),
+        ("2.", "Une page s'ouvre (sinon, allez sur http://%s )." % ip),
+        ("3.", "Choisissez votre box, tapez son mot de passe, validez."),
+    )
+    for num, texte in etapes:
+        if num:
+            y += 10
+            _text(d, num, x, y, 2)
+            for l in lignes(d, texte, W - x - 70, 2):
+                _text(d, l, x + 30, y, 2)
+                y += 24
+        else:
+            _text(d, texte, x + 30, y, 3)
+            y += 34
+    y = H - 72
+    _pointilles(d, x, y - 12, W - 2 * x)
+    _text_grey(d, "Le cadre redemarre ensuite et affiche l'espece du jour.", x, y, 2)
+    _text_grey(d, "Sans reponse en %d min, il reessaie la box (coupure de courant)."
+               % delai_min, x, y + 22, 2)
+    _text_grey(d, "Pour changer de box plus tard : bouton E maintenu au demarrage.",
+               x, y + 44, 2)

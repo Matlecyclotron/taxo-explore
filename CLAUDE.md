@@ -72,6 +72,7 @@ pico/
   sd.py                # montage de la carte SD sur /sd
   espece.py            # choix de l'espèce du jour, lecture de NNNN.txt
   layout.py            # dessin 800x480
+  portail.py           # portail captif de configuration du Wi-Fi (indépendant du projet)
   main.py              # boucle principale
 ```
 
@@ -109,7 +110,16 @@ L'ordre des espèces est **fixé une fois pour toutes sur le PC**, puis numérot
 
 ### Boucle `main.py`
 
-Wi-Fi → NTP → Wi-Fi coupé → montage SD → choix de l'espèce → `layout.draw_screen(display, fiche, chemin_jpeg)` → `display.update()` → attente jusqu'au lendemain à `HEURE_RAFRAICHISSEMENT` (heure locale). Un seul rafraîchissement par jour.
+Démarrage : Wi-Fi → NTP → Wi-Fi coupé. Puis, chaque jour : montage SD → choix de l'espèce → `layout.draw_screen(display, fiche, jpeg, chemin_jpeg, date)` → `display.update()` → attente jusqu'au lendemain à `HEURE_RAFRAICHISSEMENT` (heure locale) → remise à l'heure NTP (un échec est sans gravité : l'horloge interne continue). Un seul rafraîchissement par jour ; en cas d'erreur, bandeau rouge et nouvel essai 15 min plus tard.
+
+### Portail de configuration du Wi-Fi (`pico/portail.py`)
+
+Demandé par Mathieu (étape 7), **à reprendre tel quel dans astro-weather-hub** (le module n'importe rien du projet ; seul l'écran d'instructions, `layout.draw_portail`, est propre à chaque projet).
+- Identifiants : `/wifi.txt` sur la flash du Pico (écrit par le portail), sinon `config.WIFI_SSID` s'il n'est pas le texte d'exemple.
+- Le portail s'ouvre **au démarrage** si aucun identifiant n'est connu, si la connexion échoue, ou si le **bouton E** est maintenu (identifiants oubliés). Plus tard, une box injoignable ne l'ouvre pas (on garde l'horloge interne).
+- Point d'accès `config.PORTAIL_NOM` protégé par `PORTAIL_MOT_DE_PASSE` (WPA2, affiché à l'écran : le mot de passe de la box ne circule pas en clair), page sur `http://192.168.4.1/`. Faux DNS (toute adresse → le Pico) et redirection 302 de toute autre page : les téléphones ouvrent le formulaire tout seuls. Liste des réseaux scannés (du plus fort au plus faible), champ « autre réseau », mot de passe.
+- Après l'envoi : identifiants enregistrés, `machine.reset()`. Sans réponse en `PORTAIL_DELAI_MIN` minutes : `machine.reset()` aussi, pour réessayer la box (coupure de courant : le cadre redémarre souvent avant la box).
+- Testé sous CPython (`python pc/test_portail.py` : DNS, redirections, formulaire, accents et caractères spéciaux du mot de passe, délai). Maquette de l'écran : `python pc/render_mockup.py --portail [--erreur "..."]`.
 
 ## Commandes
 
@@ -170,4 +180,6 @@ Mise en page validée par Mathieu (étape 6, `pico/layout.py`) :
 - API exacte de `jpegdec` sur le firmware installé (`JPEG(display)`, `open_file()`, `decode(x, y, scale, dither=True)`), et montage de la carte SD (`sdcard.SDCard` sur `SPI(0)`, broches propres à l'Inky Frame).
 - Rendu réel d'une photo tramée en 7 couleurs d'encre, surtout pour les espèces ternes (brun, gris).
 - Mémoire pendant le décodage JPEG et le dessin, à mesurer avec `gc.mem_free()`.
+- Portail sur le vrai Pico W : paramètres de `WLAN(AP_IF).config` (`ssid`/`key`, repli `essid`/`password`), adresse du point d'accès, ouverture automatique de la page sur Android et iPhone, `select.poll` sur deux sockets, `inky_frame.button_e.read()` au démarrage.
+- Module `sdcard` présent dans le firmware Pimoroni et broches SPI0 de la carte SD (18, 19, 16, CS 22), d'après les exemples Pimoroni.
 - Rendu réel de la police `bitmap8` (la maquette l'imite avec DejaVu Sans Bold) et lisibilité du gris tramé et des crédits en taille 1. `layout.JPEG_SCALE_FULL = 0` suppose la valeur de `jpegdec.JPEG_SCALE_FULL`.

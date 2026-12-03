@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "pico"))
+sys.modules.setdefault("network", type(sys)("network"))   # portail.py, hors Pico
 
 import espece   # noqa: E402
 import layout   # noqa: E402
@@ -142,8 +143,21 @@ def main():
     ap.add_argument("--sd", default=os.path.join(HERE, "..", "sd", "especes"),
                     help="dossier des fiches (sd/especes)")
     ap.add_argument("--vive", action="store_true", help="couleurs saturees")
+    ap.add_argument("--portail", action="store_true",
+                    help="ecran du portail de configuration du Wi-Fi")
+    ap.add_argument("--erreur", help="message d'erreur de l'ecran du portail")
     ap.add_argument("-o", "--out", default=os.path.join(HERE, "maquette.png"))
     args = ap.parse_args()
+
+    if args.portail:
+        import config
+        import portail
+        disp = FakePicoGraphics(PALETTE_VIVE if args.vive else PALETTE)
+        layout.draw_portail(disp, config.PORTAIL_NOM, config.PORTAIL_MOT_DE_PASSE,
+                            portail.IP, args.erreur)
+        disp.img.save(args.out)
+        print("Maquette du portail ecrite : %s" % args.out)
+        return
 
     y, m, d = (int(v) for v in args.date.split("-"))
     if args.index is None:
