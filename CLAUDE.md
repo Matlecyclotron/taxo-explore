@@ -56,8 +56,9 @@ pc/
   cache/               # réponses API brutes (non versionné)
 data/                  # dwca-taxref/ : TAXREF v18 Darwin Core (non versionné)
 sd/                    # contenu à copier à la racine de la carte SD (non versionné)
+  liste.txt            # numéro, cd_nom, nom, latin (pour le PC seulement)
   especes/
-    index.txt          # nombre d'espèces N, version de la préparation
+    index.txt          # nombre=N, version=AAAA-MM-JJ, graine=...
     0000.txt 0000.jpg
     0001.txt 0001.jpg
     ...
@@ -86,7 +87,7 @@ source_texte=Fiche INPN (J. Comolet-Tirman)
 photo=J.-C. de Massary, CC BY-NC-SA
 ```
 
-`taille` est facultative (fiche INPN seulement). `texte` est coupé **sur une fin de phrase** à `TEXTE_MAX` caractères (environ 500 ; à ajuster d'après la maquette).
+`taille` est facultative (fiche INPN seulement). `groupe` = libellé français court (`prepare_especes.groupe` : ordre, puis classe, puis embranchement ; les reptiles n'ont pas de classe dans TAXREF) + famille latine. `texte` est coupé **sur une fin de phrase** à `TEXTE_MAX` caractères (environ 500 ; à ajuster d'après la maquette).
 
 ### Photos `NNNN.jpg`
 
@@ -100,7 +101,7 @@ Photos finales en cache dans `pc/cache/photos-finales/<cd_nom>.jpg` + `.json` (p
 
 ### Choix de l'espèce du jour
 
-L'ordre des espèces est **mélangé une fois pour toutes sur le PC** (graine fixe), puis numéroté. Sur le Pico : `index = days_from_civil(date_locale) % N`. Déterministe, pas de `random`, pas de LCG, la même espèce toute la journée, aucune répétition avant N jours.
+L'ordre des espèces est **fixé une fois pour toutes sur le PC**, puis numéroté : tri sur `sha1("<GRAINE>-<cd_nom>")` (`prepare_especes.cle_ordre`), pseudo-aléatoire mais stable (écarter une espèce ne bouleverse pas l'ordre des autres, contrairement à un mélange). `sd/especes/` est reconstruit entièrement à chaque écriture (dossier temporaire puis remplacement), et chaque ligne est vérifiée (ASCII imprimable, `cle=valeur`). Sur le Pico : `index = days_from_civil(date_locale) % N`. Déterministe, pas de `random`, pas de LCG, la même espèce toute la journée, aucune répétition avant N jours.
 
 ### Boucle `main.py`
 
@@ -112,7 +113,8 @@ Wi-Fi → NTP → Wi-Fi coupé → montage SD → choix de l'espèce → `layout
 pip install pillow requests
 python3 -m venv --system-site-packages .venv && .venv/bin/pip install "rembg[cpu]"   # détourage (étape 4)
 python pc/prepare_especes.py --taxref data/dwca-taxref --stats         # sélection des espèces (étape 1)
-python pc/prepare_especes.py --taxref data/dwca-taxref --nombre 365    # remplit sd/
+.venv/bin/python pc/prepare_especes.py                                  # remplit sd/ (toutes les espèces complètes)
+.venv/bin/python pc/prepare_especes.py --nombre 365                     # seulement les 365 premières
 python pc/prepare_especes.py --taxref data/dwca-taxref --apercu 20     # 20 fiches en texte, sans télécharger de photo
 .venv/bin/python pc/prepare_especes.py --photos                          # textes + photos + planches-contact (pc/planches/)
 python pc/render_mockup.py                                               # maquette de l'espèce du 2026-12-03

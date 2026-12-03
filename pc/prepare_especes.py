@@ -15,16 +15,24 @@ Etape 4 (photos) : iNaturalist d'abord, Commons en secours ; licence CC ou
 domaine public ; animal detoure (rembg) sur fond blanc, cadre centre sur lui.
 Exclusions manuelles dans pc/exclusions.txt, d'apres la planche-contact.
 
+Etape 5 (carte SD) : especes completes (texte + photo) dans un ordre fixe
+(graine), ecrites dans sd/especes/NNNN.txt + NNNN.jpg, avec index.txt.
+
     python pc/prepare_especes.py --stats
     python pc/prepare_especes.py --apercu 20
     .venv/bin/python pc/prepare_especes.py --photos     # + planches dans pc/planches/
+    .venv/bin/python pc/prepare_especes.py              # remplit sd/
+    .venv/bin/python pc/prepare_especes.py --nombre 365
 """
 
 import argparse
 import collections
+import hashlib
 import os
 import random
+import shutil
 import sys
+import time
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
@@ -35,23 +43,46 @@ import taxref    # noqa: E402
 import textes    # noqa: E402
 import wikidata  # noqa: E402
 
-# Classe (ou embranchement si pas de classe) -> libelle francais court.
-GROUPES = {
+# Libelle francais court du groupe : d'abord l'ordre (reptiles sans classe
+# dans TAXREF, arachnides a separer), puis la classe, puis l'embranchement.
+ORDRES = {
+    "Squamata": "Reptiles", "Chelonii": "Reptiles", "Testudines": "Reptiles",
+    "Araneae": "Araignees", "Scorpiones": "Scorpions",
+    "Ixodida": "Acariens", "Trombidiformes": "Acariens",
+}
+CLASSES = {
     "Aves": "Oiseaux", "Mammalia": "Mammiferes", "Amphibia": "Amphibiens",
-    "Squamata": "Reptiles", "Testudines": "Reptiles", "Reptilia": "Reptiles",
+    "Reptilia": "Reptiles", "Squamata": "Reptiles", "Testudines": "Reptiles",
     "Actinopterygii": "Poissons", "Elasmobranchii": "Poissons",
-    "Petromyzonti": "Poissons", "Insecta": "Insectes", "Arachnida": "Araignees",
+    "Holocephali": "Poissons", "Petromyzonti": "Poissons",
+    "Leptocardii": "Cephalocordes",
+    "Ascidiacea": "Ascidies", "Thaliacea": "Salpes",
+    "Insecta": "Insectes", "Entognatha": "Collemboles", "Arachnida": "Arachnides",
     "Chilopoda": "Myriapodes", "Diplopoda": "Myriapodes",
-    "Malacostraca": "Crustaces", "Gastropoda": "Mollusques",
-    "Bivalvia": "Mollusques", "Cephalopoda": "Mollusques",
+    "Malacostraca": "Crustaces", "Hexanauplia": "Crustaces",
+    "Copepoda": "Crustaces", "Branchiopoda": "Crustaces",
+    "Gastropoda": "Mollusques", "Bivalvia": "Mollusques", "Cephalopoda": "Mollusques",
+    "Polychaeta": "Annelides", "Clitellata": "Annelides",
+    "Anthozoa": "Cnidaires", "Hydrozoa": "Cnidaires", "Scyphozoa": "Meduses",
+    "Tentaculata": "Ctenophores",
+    "Echinoidea": "Oursins", "Holothuroidea": "Holothuries",
+    "Asteroidea": "Etoiles de mer", "Ophiuroidea": "Ophiures",
+    "Gymnolaemata": "Bryozoaires", "Phylactolaemata": "Bryozoaires",
+    "Sipunculidea": "Siponcles",
+}
+EMBRANCHEMENTS = {
+    "Platyhelminthes": "Vers plats", "Xenacoelomorpha": "Vers plats",
+    "Annelida": "Annelides", "Cnidaria": "Cnidaires", "Mollusca": "Mollusques",
+    "Echinodermata": "Echinodermes", "Bryozoa": "Bryozoaires",
 }
 
 SEUIL_OBS = 100
-GRAINE = 20261203        # graine fixe du melange (apercu, puis ordre des jours)
+GRAINE = 20261203        # graine fixe : apercu et ordre des jours
 
 
 def groupe(e):
-    return GROUPES.get(e["classe"]) or e["classe"] or e["phylum"] or "?"
+    return (ORDRES.get(e["ordre"]) or CLASSES.get(e["classe"])
+            or EMBRANCHEMENTS.get(e["phylum"]) or e["classe"] or e["phylum"] or "?")
 
 
 def selection(dossier_taxref, regne="Animalia", seuil_obs=SEUIL_OBS, journal=print):
@@ -193,6 +224,61 @@ def preparer_fiches(retenues, journal=print):
     return fiches
 
 
+SD = os.path.join(ICI, "..", "sd")
+
+
+def cle_ordre(cd_nom):
+    """Rang pseudo-aleatoire fixe d'une espece : ajouter ou retirer une espece
+    ne bouleverse pas l'ordre des autres (contrairement a un shuffle)."""
+    return hashlib.sha1(("%d-%d" % (GRAINE, cd_nom)).encode()).hexdigest()
+
+
+def verifier_lignes(lignes, cd_nom):
+    """Le Pico lit des lignes 'cle=valeur' en ASCII (police bitmap8)."""
+    for l in lignes:
+        cle, egal, valeur = l.partition("=")
+        if not egal or not valeur or "\n" in l or "\r" in l:
+            raise ValueError("cd_nom %d : ligne invalide %r" % (cd_nom, l))
+        if any(not 32 <= ord(c) < 127 for c in l):
+            raise ValueError("cd_nom %d : caractere non ASCII dans %r" % (cd_nom, l))
+
+
+def ecrire_sd(fiches, nombre=None, dossier=SD, journal=print):
+    """Ecrit dossier/especes/ (NNNN.txt, NNNN.jpg, index.txt) et dossier/liste.txt.
+
+    Le dossier especes/ est reconstruit entierement (dossier temporaire puis
+    remplacement) : aucune fiche perimee ne peut y rester.
+    """
+    fiches = sorted(fiches, key=lambda f: cle_ordre(f["espece"]["cd_nom"]))
+    if nombre:
+        fiches = fiches[:nombre]
+    final = os.path.join(dossier, "especes")
+    tmp = final + ".tmp"
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(tmp)
+    liste = []
+    for i, f in enumerate(fiches):
+        e = f["espece"]
+        lignes = lignes_fiche(e, f["texte"], f["photo"]["credit"])
+        verifier_lignes(lignes, e["cd_nom"])
+        with open(os.path.join(tmp, "%04d.txt" % i), "w", encoding="ascii",
+                  newline="\n") as out:
+            out.write("\n".join(lignes) + "\n")
+        shutil.copyfile(f["photo"]["chemin"], os.path.join(tmp, "%04d.jpg" % i))
+        liste.append("%04d\t%d\t%s\t%s" % (i, e["cd_nom"], textes.sans_accents(e["nom"]),
+                                           e["latin"]))
+    with open(os.path.join(tmp, "index.txt"), "w", encoding="ascii", newline="\n") as out:
+        out.write("nombre=%d\nversion=%s\ngraine=%d\n"
+                  % (len(fiches), time.strftime("%Y-%m-%d"), GRAINE))
+    shutil.rmtree(final, ignore_errors=True)
+    os.replace(tmp, final)
+    with open(os.path.join(dossier, "liste.txt"), "w", encoding="utf-8", newline="\n") as out:
+        out.write("# numero\tcd_nom\tnom\tlatin (pour le PC, pas pour la carte SD)\n")
+        out.write("\n".join(liste) + "\n")
+    journal("%d especes ecrites dans %s" % (len(fiches), os.path.normpath(final)))
+    return fiches
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -207,6 +293,8 @@ def main():
                    help="affiche N fiches en texte, sans photo, et s'arrete")
     p.add_argument("--photos", action="store_true",
                    help="prepare textes et photos, puis la planche-contact (pc/planches/)")
+    p.add_argument("--nombre", type=int, metavar="N",
+                   help="n'ecrire que N especes dans sd/ (defaut : toutes)")
     a = p.parse_args()
 
     retenues = selection(a.taxref, a.regne, a.min_obs)
@@ -223,7 +311,7 @@ def main():
         for chemin in planche_contact.planches(fiches):
             print(chemin)
         return
-    raise SystemExit("Ecriture de sd/ : etape 5, pas encore ecrite.")
+    ecrire_sd(preparer_fiches(retenues), a.nombre)
 
 
 if __name__ == "__main__":
