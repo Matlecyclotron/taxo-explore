@@ -27,7 +27,7 @@ Raisons : les API de l'INPN sont instables depuis la cyberattaque contre le MNHN
 | Besoin | Source | Remarques |
 |---|---|---|
 | Liste des espèces, nom commun, nom latin, classification | **TAXREF v18 publié sur GBIF** : archive Darwin Core `https://ipt.gbif.fr/archive.do?r=taxref` (`dwca-taxref-v4.17.zip`, licence **CC BY 4.0**), décompressée dans `data/dwca-taxref/`. Le site de l'INPN était en erreur 500 (décembre 2026). | `taxon.txt` (tabulé, ~709 000 lignes) : garder `taxonRank == "species"`, `kingdom == "Animalia"` (règne configurable), `taxonID == acceptedNameUsageID` (nom valide), `vernacularName` non vide. `taxonID` = cd_nom. `vernacularName` est au format « Salamandre tachetée (La) » : retirer l'article entre parenthèses. Classification : colonnes `phylum`, `class`, `order`, `family`. `vernacularname.txt` : noms alternatifs par langue et lieu. **Pas de statut de présence en métropole** dans cette archive (pas d'équivalent de la colonne `FR`) : voir « Présence en France ». |
-| Présence en France métropolitaine | **GBIF** : `https://api.gbif.org/v1/occurrence/search?country=FR&taxon_key=1&limit=0&facet=speciesKey` | Le code pays `FR` exclut l'outre-mer (codes propres : GF, RE, YT…). Le nombre d'observations par espèce peut aussi servir à privilégier les espèces courantes. Lien GBIF → TAXREF via Wikidata (`P846`) ou le nom latin. **Méthode à valider à l'étape 1.** |
+| Présence en France métropolitaine | **GBIF** : facette `speciesKey` de `https://api.gbif.org/v1/occurrence/search` (`pc/gbif.py`) | Filtres : `country=FR`, coordonnées dans la boîte métropole + Corse, `occurrenceStatus=PRESENT`, sans spécimens vivants (zoos, aquariums) ni fossiles. L'API ignore `speciesKey.facetLimit` : utiliser `facetLimit` (1 000 au plus) et `facetOffset` (10 000 au plus), d'où un découpage récursif embranchement → classe → ordre. Les poissons osseux n'ont **pas de classe** dans le référentiel GBIF : ne jamais découper Chordata par classe sans vérifier les totaux. Lien GBIF → TAXREF via Wikidata (`P846`) ; les espèces sans lien Wikidata sont écartées (pas d'article ni de photo à trouver ensuite). Seuil `--min-obs` : **100 observations** (décision de Mathieu, étape 1). |
 | Lien cd_nom → Wikipédia FR, image, iNaturalist | **Wikidata**, une requête SPARQL sur `https://query.wikidata.org/sparql` | Propriétés : `P3186` (TAXREF ID = cd_nom), `P18` (image Commons), `P3151` (iNaturalist taxon ID), `P846` (GBIF taxon ID), lien de site `frwiki`. |
 | Texte court | **Wikipédia FR** : `https://fr.wikipedia.org/api/rest_v1/page/summary/{titre}` | Champ `extract` (texte brut). Ignorer `type == "disambiguation"`. Titre avec `_` et encodé pour l'URL. Licence CC BY-SA. |
 | Texte court (bonus) | **Fiche INPN** : `https://taxref.mnhn.fr/api/taxa/{cd_nom}/factsheet` | Champ `text` en HTML, par rubriques (Taille/poids, Diagnose, Biologie…). Beaucoup d'espèces n'en ont pas. Si l'API répond et qu'une fiche existe, elle est **prioritaire** sur Wikipédia (plus descriptive). Créditer le champ `author`. |
@@ -95,6 +95,7 @@ Wi-Fi → NTP → Wi-Fi coupé → montage SD → choix de l'espèce → `layout
 
 ```bash
 pip install pillow requests
+python pc/prepare_especes.py --taxref data/dwca-taxref --stats         # sélection des espèces (étape 1)
 python pc/prepare_especes.py --taxref data/dwca-taxref --nombre 365    # remplit sd/
 python pc/prepare_especes.py --taxref data/dwca-taxref --apercu 20     # 20 fiches en texte, sans télécharger de photo
 python pc/render_mockup.py                                               # maquette de l'espèce du 2026-12-03
@@ -137,7 +138,7 @@ Proposées, **à valider avec Mathieu avant de les figer** :
 ## Non testé / à vérifier
 
 - Disponibilité réelle des API depuis le PC de Mathieu : `taxref.mnhn.fr/api` (souvent indisponible depuis la cyberattaque), Wikidata, Wikipédia, iNaturalist. Les formats de réponse de l'API TAXREF ont été déduits d'enregistrements de 2022 (paquet R `rtaxref`).
-- ~~Noms des colonnes de TAXREF~~ : vérifiés sur l'archive GBIF (136 236 espèces animales valides, toutes régions). Reste à établir la présence en métropole (GBIF, étape 1).
+- ~~Noms des colonnes de TAXREF et présence en métropole~~ : vérifiés à l'étape 1 (décembre 2026). 12 176 espèces animales valides avec un nom français, 11 555 reliées à GBIF par Wikidata, 5 478 observées au moins 10 fois en métropole (4 038 au moins 100 fois).
 - Nombre d'espèces animales qui ont à la fois un article Wikipédia FR, un lien Wikidata P3186 et une photo sous licence CC.
 - Qualité des introductions Wikipédia pour les petites espèces (insectes, araignées) : parfois une seule ligne. Envisager une longueur minimale de texte pour retenir une espèce.
 - API exacte de `jpegdec` sur le firmware installé (`JPEG(display)`, `open_file()`, `decode(x, y, scale, dither=True)`), et montage de la carte SD (`sdcard.SDCard` sur `SPI(0)`, broches propres à l'Inky Frame).
