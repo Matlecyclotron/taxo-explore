@@ -8,12 +8,17 @@ Etape 2 (liens) : pour chaque espece retenue, Wikidata donne le titre de
 l'article Wikipedia FR, les images Commons (P18) et l'identifiant iNaturalist
 (P3151). Les especes sans article ni source de photo sont ecartees.
 
+Etape 3 (textes) : fiche INPN si elle existe, sinon resume Wikipedia FR ;
+accents retires, texte coupe sur une fin de phrase.
+
     python pc/prepare_especes.py --taxref data/dwca-taxref --stats
+    python pc/prepare_especes.py --taxref data/dwca-taxref --apercu 20
 """
 
 import argparse
 import collections
 import os
+import random
 import sys
 
 ICI = os.path.dirname(os.path.abspath(__file__))
@@ -21,6 +26,7 @@ sys.path.insert(0, ICI)
 
 import gbif      # noqa: E402
 import taxref    # noqa: E402
+import textes    # noqa: E402
 import wikidata  # noqa: E402
 
 # Classe (ou embranchement si pas de classe) -> libelle francais court.
@@ -35,6 +41,7 @@ GROUPES = {
 }
 
 SEUIL_OBS = 100
+GRAINE = 20261203        # graine fixe du melange (apercu, puis ordre des jours)
 
 
 def groupe(e):
@@ -109,6 +116,42 @@ def afficher_stats(retenues):
                  e["obs"], e["article"]))
 
 
+def lignes_fiche(e, t, photo=None):
+    """Lignes 'cle=valeur' de la fiche NNNN.txt (texte deja sans accents)."""
+    lignes = [
+        "nom=" + textes.sans_accents(e["nom"]),
+        "latin=" + textes.sans_accents(e["latin"]),
+        "groupe=" + textes.sans_accents("%s - %s" % (e["groupe"], e["famille"])
+                                        if e["famille"] else e["groupe"]),
+    ]
+    if t["taille"]:
+        lignes.append("taille=" + t["taille"])
+    lignes.append("texte=" + t["texte"])
+    lignes.append("source_texte=" + t["source_texte"])
+    if photo:
+        lignes.append("photo=" + photo)
+    return lignes
+
+
+def apercu(retenues, n):
+    """Affiche n fiches tirees au hasard (graine fixe), sans photo."""
+    hasard = random.Random(GRAINE)
+    echantillon = hasard.sample(retenues, min(n, len(retenues)))
+    sans_texte = 0
+    for e in echantillon:
+        t = textes.texte_espece(e)
+        print()
+        print("# cd_nom %d, %d observations, article : %s"
+              % (e["cd_nom"], e["obs"], e["article"]))
+        if not t:
+            sans_texte += 1
+            print("# -> ecartee : pas de texte d'au moins %d caracteres" % textes.TEXTE_MIN)
+            continue
+        print("\n".join(lignes_fiche(e, t, "(etape 4)")))
+    print()
+    print("%d fiches sur %d ont un texte." % (len(echantillon) - sans_texte, len(echantillon)))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -119,12 +162,17 @@ def main():
                    help="observations GBIF minimales en metropole (defaut %d)" % SEUIL_OBS)
     p.add_argument("--stats", action="store_true",
                    help="affiche la selection d'especes et s'arrete")
+    p.add_argument("--apercu", type=int, metavar="N",
+                   help="affiche N fiches en texte, sans photo, et s'arrete")
     a = p.parse_args()
 
     retenues = selection(a.taxref, a.regne, a.min_obs)
     retenues = ajouter_liens(retenues)
     if a.stats:
         afficher_stats(retenues)
+        return
+    if a.apercu:
+        apercu(retenues, a.apercu)
         return
     raise SystemExit("Textes et photos : etapes suivantes, pas encore ecrites. "
                      "Utiliser --stats.")

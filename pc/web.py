@@ -16,7 +16,7 @@ import requests
 ICI = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(ICI, "cache")
 USER_AGENT = ("taxo-explore/0.1 (ecran e-ink personnel, usage non commercial; "
-              "python-requests)")
+              "https://github.com/Matlecyclotron/taxo-explore) python-requests")
 PAUSE_S = 1.0
 
 _session = requests.Session()
@@ -70,7 +70,11 @@ def get_json(url, params=None, espace="divers", timeout=120, essais=3,
             break
         if r.status_code in (429, 500, 502, 503, 504):
             erreur = ErreurHTTP("%s : HTTP %d" % (url, r.status_code))
-            time.sleep(10 * (essai + 1))
+            try:
+                attente = int(r.headers.get("Retry-After", ""))
+            except ValueError:
+                attente = 0
+            time.sleep(min(max(attente, 15 * (essai + 1)), 300))
             continue
         if r.status_code != 200:
             raise ErreurHTTP("%s : HTTP %d %s" % (url, r.status_code, r.text[:200]))

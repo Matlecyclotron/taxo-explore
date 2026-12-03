@@ -29,9 +29,18 @@ Raisons : les API de l'INPN sont instables depuis la cyberattaque contre le MNHN
 | Liste des espèces, nom commun, nom latin, classification | **TAXREF v18 publié sur GBIF** : archive Darwin Core `https://ipt.gbif.fr/archive.do?r=taxref` (`dwca-taxref-v4.17.zip`, licence **CC BY 4.0**), décompressée dans `data/dwca-taxref/`. Le site de l'INPN était en erreur 500 (décembre 2026). | `taxon.txt` (tabulé, ~709 000 lignes) : garder `taxonRank == "species"`, `kingdom == "Animalia"` (règne configurable), `taxonID == acceptedNameUsageID` (nom valide), `vernacularName` non vide. `taxonID` = cd_nom. `vernacularName` est au format « Salamandre tachetée (La) » : retirer l'article entre parenthèses. Classification : colonnes `phylum`, `class`, `order`, `family`. `vernacularname.txt` : noms alternatifs par langue et lieu. **Pas de statut de présence en métropole** dans cette archive (pas d'équivalent de la colonne `FR`) : voir « Présence en France ». |
 | Présence en France métropolitaine | **GBIF** : facette `speciesKey` de `https://api.gbif.org/v1/occurrence/search` (`pc/gbif.py`) | Filtres : `country=FR`, coordonnées dans la boîte métropole + Corse, `occurrenceStatus=PRESENT`, sans spécimens vivants (zoos, aquariums) ni fossiles. L'API ignore `speciesKey.facetLimit` : utiliser `facetLimit` (1 000 au plus) et `facetOffset` (10 000 au plus), d'où un découpage récursif embranchement → classe → ordre. Les poissons osseux n'ont **pas de classe** dans le référentiel GBIF : ne jamais découper Chordata par classe sans vérifier les totaux. Lien GBIF → TAXREF via Wikidata (`P846`) ; les espèces sans lien Wikidata sont écartées (pas d'article ni de photo à trouver ensuite). Seuil `--min-obs` : **100 observations** (décision de Mathieu, étape 1). |
 | Lien cd_nom → Wikipédia FR, image, iNaturalist | **Wikidata**, une requête SPARQL sur `https://query.wikidata.org/sparql` | Propriétés : `P3186` (TAXREF ID = cd_nom), `P18` (image Commons), `P3151` (iNaturalist taxon ID), `P846` (GBIF taxon ID), lien de site `frwiki`. |
-| Texte court | **Wikipédia FR** : `https://fr.wikipedia.org/api/rest_v1/page/summary/{titre}` | Champ `extract` (texte brut). Ignorer `type == "disambiguation"`. Titre avec `_` et encodé pour l'URL. Licence CC BY-SA. |
-| Texte court (bonus) | **Fiche INPN** : `https://taxref.mnhn.fr/api/taxa/{cd_nom}/factsheet` | Champ `text` en HTML, par rubriques (Taille/poids, Diagnose, Biologie…). Beaucoup d'espèces n'en ont pas. Si l'API répond et qu'une fiche existe, elle est **prioritaire** sur Wikipédia (plus descriptive). Créditer le champ `author`. |
+| Texte court | **Wikipédia FR** : `https://fr.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exsectionformat=wiki&redirects=1&titles={titre}` (`pc/textes.py`) | Introduction complète, complétée par la section « Description » (ou « Morphologie »…) si elle est courte. **Ne pas utiliser** `rest_v1/page/summary` : il ne renvoie que le premier paragraphe, souvent une seule phrase. Licence CC BY-SA. |
+| Texte court (bonus) | **Fiche INPN** : `https://taxref.mnhn.fr/api/taxa/{cd_nom}/factsheet`, **avec l'en-tête `Accept: application/hal+json`** (sinon HTTP 406) | Champ `text` en HTML, par rubriques `<h4>` (Taille, Diagnose, Biologie et éthologie, Biogéographie et écologie…). 404 = pas de fiche (mis en cache). Les erreurs serveur ne sont pas mises en cache (API instable : relancer). Rubriques Diagnose → Biologie → Écologie mises bout à bout jusqu'à `TEXTE_MAX`. Prise **seulement si elle est vulgarisée** (voir « Choix du texte »). Créditer le champ `author`. |
 | Photo | **Wikimedia Commons** (image P18), ou **iNaturalist** (`https://api.inaturalist.org/v1/taxa/{id}`, champ `default_photo`) | Toujours relever l'auteur et la licence de **chaque** photo. Écarter les photos sans licence Creative Commons (`license_code` vide ou « all rights reserved »). |
+
+### Choix du texte (décision de Mathieu, étape 3)
+
+1. **Fiche INPN si elle est vulgarisée** : score de jargon (`textes.jargon`, termes de spécialiste pour 100 mots : pronotum, élytres, tibias, ponctuation, nageoire dorsale…) au plus `SEUIL_JARGON = 4`. Les fiches d'oiseaux sont presque toutes à 0 ; les clés de détermination d'insectes montent à 15-20.
+2. Sinon **Wikipédia** (introduction + section Description).
+3. Sinon, **la fiche INPN même technique** plutôt que de perdre l'espèce.
+4. Sinon l'espèce est écartée (texte de moins de `TEXTE_MIN = 120` caractères).
+
+La ligne `taille` vient de la fiche INPN quand elle existe, quelle que soit la source du texte. Mesure de décembre 2026 sur 2 473 espèces : 669 INPN vulgarisée, 1 670 Wikipédia, 10 INPN technique, 124 sans texte, soit **2 349 espèces avec un texte**.
 
 Les statuts de conservation (Liste rouge, protection, BDC) **ne sont pas utilisés** : décision de Mathieu.
 
@@ -121,7 +130,7 @@ mpremote cp pico/*.py :                                                  # copie
 Validées par Mathieu :
 - Une espèce par jour, **animaux** de France métropolitaine (le règne reste un paramètre de `prepare_especes.py`).
 - **Pas de statut de conservation** à l'écran.
-- Sources : TAXREF pour la liste, Wikidata pour les liens, Wikipédia FR pour le texte (fiche INPN en priorité quand elle existe), Commons ou iNaturalist pour les photos.
+- Sources : TAXREF pour la liste, GBIF pour la présence en métropole (au moins 100 observations), Wikidata pour les liens, fiche INPN vulgarisée ou Wikipédia FR pour le texte (voir « Choix du texte »), Commons ou iNaturalist pour les photos.
 
 Proposées, **à valider avec Mathieu avant de les figer** :
 - Reprendre le style d'astro-weather-hub : **thème sombre**, couleur réservée à la photo, panneau droit **monochrome** (blanc + gris tramé `_text_grey`, `_grey_rect`).
@@ -140,7 +149,7 @@ Proposées, **à valider avec Mathieu avant de les figer** :
 - Disponibilité réelle des API depuis le PC de Mathieu : `taxref.mnhn.fr/api` (souvent indisponible depuis la cyberattaque), Wikidata, Wikipédia, iNaturalist. Les formats de réponse de l'API TAXREF ont été déduits d'enregistrements de 2022 (paquet R `rtaxref`).
 - ~~Noms des colonnes de TAXREF et présence en métropole~~ : vérifiés à l'étape 1 (décembre 2026). 12 176 espèces animales valides avec un nom français, 11 555 reliées à GBIF par Wikidata, 5 478 observées au moins 10 fois en métropole (4 038 au moins 100 fois).
 - Nombre d'espèces animales qui ont à la fois un article Wikipédia FR, un lien Wikidata P3186 et une photo sous licence CC : étape 2 (décembre 2026), 2 473 des 4 038 espèces retenues ont un article frwiki et une source de photo (P18 ou P3151) ; la licence de chaque photo reste à vérifier (étape 4). Les insectes sont les plus touchés (1 238 sur 2 390).
-- Qualité des introductions Wikipédia pour les petites espèces (insectes, araignées) : parfois une seule ligne. Envisager une longueur minimale de texte pour retenir une espèce.
+- ~~Qualité des introductions Wikipédia~~ : réglé à l'étape 3 (texte complet de l'introduction + Description, `TEXTE_MIN = 120`).
 - API exacte de `jpegdec` sur le firmware installé (`JPEG(display)`, `open_file()`, `decode(x, y, scale, dither=True)`), et montage de la carte SD (`sdcard.SDCard` sur `SPI(0)`, broches propres à l'Inky Frame).
 - Rendu réel d'une photo tramée en 7 couleurs d'encre, surtout pour les espèces ternes (brun, gris).
 - Mémoire pendant le décodage JPEG et le dessin, à mesurer avec `gc.mem_free()`.
