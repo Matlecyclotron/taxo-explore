@@ -80,3 +80,31 @@ def lire_especes(dossier, regne="Animalia"):
             "famille": l["family"],
         }
     return especes
+
+
+# ------------------------------------------------------------ API (milieu)
+
+API = "https://taxref.mnhn.fr/api/taxa/%d"
+MILIEUX = {   # code habitat TAXREF (https://taxref.mnhn.fr/api/habitats)
+    1: "marin", 2: "eau douce", 3: "terrestre", 4: "marin et eau douce",
+    5: "marin et terrestre", 6: "eau saumatre", 7: "continental",
+    8: "terrestre et eau douce",
+}
+
+
+def milieu(cd_nom):
+    """Code habitat TAXREF (1 a 8) d'une espece, ou None.
+
+    Champ absent de l'archive GBIF : un appel a l'API TAXREF par espece
+    (mis en cache). Une erreur serveur n'est pas mise en cache (API instable).
+    """
+    from web import ErreurHTTP, get_json
+    try:
+        d = get_json(API % cd_nom, espace="taxref-api", absent_ok=True, essais=2,
+                     headers={"Accept": "application/hal+json"})
+    except ErreurHTTP:
+        return None
+    try:
+        return int((d or {}).get("habitat"))
+    except (TypeError, ValueError):
+        return None

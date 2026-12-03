@@ -142,20 +142,23 @@ def draw_texte(d, fiche, date):
     credits = []
     if fiche.get("source_texte"):
         credits += lignes(d, "Texte : " + fiche["source_texte"], LARG, 1)
+    if fiche.get("source_milieu"):
+        credits += lignes(d, "Milieu : " + fiche["source_milieu"], LARG, 1)
     if fiche.get("photo"):
         credits += lignes(d, "Photo : " + fiche["photo"], LARG, 1)
-    credits = credits[-4:]
+    credits = credits[-5:]
     y_credits = Y_BAS - 11 * len(credits)
     for i, l in enumerate(credits):
         _text(d, l, X0, y_credits + 11 * i, 1)
 
-    # Taille puis description dans l'espace restant
+    # Taille, milieu, puis description dans l'espace restant
     bas = y_credits - 8
-    if fiche.get("taille"):
-        for l in lignes(d, "Taille : " + fiche["taille"], LARG, 2)[:2]:
-            _text(d, l, X0, y, 2)
-            y += 20
-        y += 6
+    for cle, titre, nmax in (("taille", "Taille : ", 2), ("milieu", "Milieu : ", 5)):
+        if fiche.get(cle):
+            for l in tenir(d, titre + fiche[cle], LARG, 2, nmax):
+                _text(d, l, X0, y, 2)
+                y += 20
+            y += 6
     for l in tenir(d, fiche.get("texte", ""), LARG, 2, (bas - y) // 20):
         _text(d, l, X0, y, 2)
         y += 20

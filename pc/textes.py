@@ -114,6 +114,35 @@ def texte_wikipedia(titre):
     return texte or None
 
 
+SECTIONS_HABITAT = re.compile(r"(?i)habitat|milieu|[ée]cologie")
+
+
+def habitat_wikipedia(titre):
+    """Texte de la section habitat de l'article (Habitat, Repartition et
+    habitat, Ecologie...), ou ''. Meme requete (et meme cache) que
+    texte_wikipedia."""
+    d = get_json(WIKIPEDIA, {"action": "query", "prop": "extracts",
+                             "explaintext": 1, "exsectionformat": "wiki",
+                             "redirects": 1, "titles": titre,
+                             "format": "json", "formatversion": 2},
+                 espace="wikipedia-texte")
+    pages = d.get("query", {}).get("pages", [])
+    brut = (pages[0].get("extract") or "") if pages else ""
+    morceaux = re.split(r"\n(={2,}) *([^=\n]+?) *={2,}\n", "\n" + brut)
+    for k in range(1, len(morceaux) - 2, 3):
+        if SECTIONS_HABITAT.search(morceaux[k + 1]):
+            return morceaux[k + 2]
+    return ""
+
+
+def habitat_inpn(rubriques):
+    """Rubrique habitat d'une fiche INPN (Biogeographie et ecologie...), ou ''."""
+    for titre, texte in rubriques.items():
+        if SECTIONS_HABITAT.search(titre):
+            return texte
+    return ""
+
+
 # ------------------------------------------------------------ INPN
 
 class _Rubriques(HTMLParser):

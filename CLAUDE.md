@@ -31,6 +31,8 @@ Raisons : les API de l'INPN sont instables depuis la cyberattaque contre le MNHN
 | Lien cd_nom → Wikipédia FR, image, iNaturalist | **Wikidata**, une requête SPARQL sur `https://query.wikidata.org/sparql` | Propriétés : `P3186` (TAXREF ID = cd_nom), `P18` (image Commons), `P3151` (iNaturalist taxon ID), `P846` (GBIF taxon ID), lien de site `frwiki`. |
 | Texte court | **Wikipédia FR** : `https://fr.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exsectionformat=wiki&redirects=1&titles={titre}` (`pc/textes.py`) | Introduction complète, complétée par la section « Description » (ou « Morphologie »…) si elle est courte. **Ne pas utiliser** `rest_v1/page/summary` : il ne renvoie que le premier paragraphe, souvent une seule phrase. Licence CC BY-SA. |
 | Texte court (bonus) | **Fiche INPN** : `https://taxref.mnhn.fr/api/taxa/{cd_nom}/factsheet`, **avec l'en-tête `Accept: application/hal+json`** (sinon HTTP 406) | Champ `text` en HTML, par rubriques `<h4>` (Taille, Diagnose, Biologie et éthologie, Biogéographie et écologie…). 404 = pas de fiche (mis en cache). Les erreurs serveur ne sont pas mises en cache (API instable : relancer). Rubriques Diagnose → Biologie → Écologie mises bout à bout jusqu'à `TEXTE_MAX`. Prise **seulement si elle est vulgarisée** (voir « Choix du texte »). Créditer le champ `author`. |
+| Milieu (code) | **API TAXREF** `https://taxref.mnhn.fr/api/taxa/{cd_nom}` (en-tête `Accept: application/hal+json`), champ `habitat` (`taxref.milieu`) | Absent de l'archive GBIF. Codes 1 à 8 : marin, eau douce, terrestre, marin et eau douce, marin et terrestre, eau saumâtre, continental, terrestre et eau douce (`taxref.MILIEUX`). Connu pour les 2 343 espèces (décembre 2026). Pas d'habitats détaillés (`/taxa/{id}/habitats` : 404). |
+| Milieu (phrase) | **Claude** (API Anthropic, `claude-sonnet-5-5`, effort `low`, Message Batches API) à partir des seules sources en cache : code TAXREF, rubrique habitat INPN (`textes.habitat_inpn`), section habitat Wikipédia (`textes.habitat_wikipedia`), description affichée (`pc/milieux.py`) | Décision de Mathieu (étape 6). Une phrase de 130 caractères environ, sans fait ajouté ; le modèle répond `AUCUN` s'il n'y a rien de précis → repli sur une phrase tirée du code (`milieux.REPLIS`, crédit « TAXREF »). Cache `pc/cache/milieux-ia/<cd_nom>.json` avec l'empreinte de la demande (changer la consigne ou les sources = régénérer). Identifiants : profil `ant auth login` ou `ANTHROPIC_API_KEY`. Décembre 2026 : 1 715 phrases IA, 628 replis, environ 2,60 $. Relecture : `sd/milieux.txt`. |
 | Photo | **iNaturalist** d'abord (`https://api.inaturalist.org/v1/taxa/{id1,id2,…}`, 30 identifiants par appel : `default_photo` puis `taxon_photos`, taille `large` = 1024 px), **Wikimedia Commons** (image P18, API `imageinfo` + `extmetadata`, 50 fichiers par appel) en secours (`pc/photos.py`) | Toujours relever l'auteur et la licence de **chaque** photo. Acceptées : CC (dont CC0) et domaine public ; refusées : `license_code` vide (tous droits réservés), licences non CC. Commons : JPEG seulement, taille minimale 400×480 (pas d'agrandissement). Taxon iNaturalist inactif : suivre `current_synonymous_taxon_ids`. |
 
 ### Choix du texte (décision de Mathieu, étape 3)
@@ -82,12 +84,14 @@ nom=Moineau soulcie
 latin=Petronia petronia
 groupe=Oiseaux - Passeridae
 taille=15 a 17 cm, 28 a 32 g
+milieu=Dans les rochers, falaises et vieux murs ensoleilles du Midi, jusqu'a 1 500 m.
 texte=Le plus grand des moineaux de France : tete large, gros bec couleur chair...
 source_texte=Fiche INPN (J. Comolet-Tirman)
+source_milieu=resume IA d'apres TAXREF, INPN, Wikipedia
 photo=J.-C. de Massary, CC BY-NC-SA
 ```
 
-`taille` est facultative (fiche INPN seulement). `groupe` = libellé français court (`prepare_especes.groupe` : ordre, puis classe, puis embranchement ; les reptiles n'ont pas de classe dans TAXREF) + famille latine. `texte` est coupé **sur une fin de phrase** à `TEXTE_MAX` caractères (environ 500 ; à ajuster d'après la maquette).
+`taille` est facultative (fiche INPN seulement). `milieu` et `source_milieu` : voir `pc/milieux.py` (exemple ci-dessus inventé pour illustrer le format). `groupe` = libellé français court (`prepare_especes.groupe` : ordre, puis classe, puis embranchement ; les reptiles n'ont pas de classe dans TAXREF) + famille latine. `texte` est coupé **sur une fin de phrase** à `TEXTE_MAX` caractères (environ 500 ; à ajuster d'après la maquette).
 
 ### Photos `NNNN.jpg`
 
@@ -111,10 +115,12 @@ Wi-Fi → NTP → Wi-Fi coupé → montage SD → choix de l'espèce → `layout
 
 ```bash
 pip install pillow requests
-python3 -m venv --system-site-packages .venv && .venv/bin/pip install "rembg[cpu]"   # détourage (étape 4)
+python3 -m venv --system-site-packages .venv && .venv/bin/pip install "rembg[cpu]" anthropic "brotli>=1.2"   # détourage (étape 4), phrases de milieu (le Brotli 1.1 de Debian casse le SDK anthropic)
 python pc/prepare_especes.py --taxref data/dwca-taxref --stats         # sélection des espèces (étape 1)
 .venv/bin/python pc/prepare_especes.py                                  # remplit sd/ (toutes les espèces complètes)
 .venv/bin/python pc/prepare_especes.py --nombre 365                     # seulement les 365 premières
+.venv/bin/python pc/prepare_especes.py --milieux 20                     # essai : 20 phrases de milieu par IA, en direct
+.venv/bin/python pc/prepare_especes.py --milieux                        # toutes les phrases manquantes, par lot (moitié prix)
 python pc/prepare_especes.py --taxref data/dwca-taxref --apercu 20     # 20 fiches en texte, sans télécharger de photo
 .venv/bin/python pc/prepare_especes.py --photos                          # textes + photos + planches-contact (pc/planches/)
 python pc/render_mockup.py                                               # maquette de l'espèce du 2026-12-03
@@ -147,7 +153,7 @@ Mise en page validée par Mathieu (étape 6, `pico/layout.py`) :
 - Photo sur **fond blanc** (détourage), **panneau droit sombre** : fond noir, texte blanc, gris en damier (`_text_grey`). Couleur réservée à la photo, panneau **monochrome** (décision de Mathieu, étape 6 : d'abord essayé tout en clair).
 - Photo 400×480 à gauche sur toute la hauteur, texte à droite (x = 414 à 784).
 - **Pas d'horloge** : seule la date (« Jeudi 3 decembre 2026 », en gris) est affichée.
-- De haut en bas : date, nom (taille 4, sinon 3 ou 2, deux lignes au plus), nom latin, groupe (gris), pointillés, « Taille : ... » (si connue), texte (taille 2, coupé sur une fin de phrase s'il déborde), crédits en bas en petit (taille 1) : « Texte : ... » et « Photo : auteur, licence (source) ».
+- De haut en bas : date, nom (taille 4, sinon 3 ou 2, deux lignes au plus), nom latin, groupe (gris), pointillés, « Taille : ... » (si connue), « Milieu : ... » (5 lignes au plus), texte (taille 2, coupé sur une fin de phrase s'il déborde), crédits en bas en petit (taille 1) : « Texte : ... », « Milieu : resume IA d'apres TAXREF, INPN, Wikipedia » (ou « TAXREF ») et « Photo : auteur, licence (source) ».
 - Les 2 343 fiches tiennent toutes (vérifié sur les plus longues : nom de 54 caractères, texte de 501, crédits sur 2 lignes). Auteurs INPN raccourcis sur PC (`textes.auteur_inpn` : organismes entre parenthèses retirés, « X et al. » au-delà de 40 caractères).
 
 ## Licences et dépôt Git

@@ -23,6 +23,8 @@ Etape 5 (carte SD) : especes completes (texte + photo) dans un ordre fixe
     .venv/bin/python pc/prepare_especes.py --photos     # + planches dans pc/planches/
     .venv/bin/python pc/prepare_especes.py              # remplit sd/
     .venv/bin/python pc/prepare_especes.py --nombre 365
+    .venv/bin/python pc/prepare_especes.py --milieux 20  # essai : 20 phrases IA en direct
+    .venv/bin/python pc/prepare_especes.py --milieux     # toutes les phrases, par lot
 """
 
 import argparse
@@ -38,6 +40,7 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
 
 import gbif      # noqa: E402
+import milieux   # noqa: E402
 import photos    # noqa: E402
 import taxref    # noqa: E402
 import textes    # noqa: E402
@@ -153,7 +156,7 @@ def afficher_stats(retenues):
                  e["obs"], e["article"]))
 
 
-def lignes_fiche(e, t, photo=None):
+def lignes_fiche(e, t, photo=None, milieu=None):
     """Lignes 'cle=valeur' de la fiche NNNN.txt (texte deja sans accents)."""
     lignes = [
         "nom=" + textes.sans_accents(e["nom"]),
@@ -163,8 +166,12 @@ def lignes_fiche(e, t, photo=None):
     ]
     if t["taille"]:
         lignes.append("taille=" + t["taille"])
+    if milieu:
+        lignes.append("milieu=" + milieu["milieu"])
     lignes.append("texte=" + t["texte"])
     lignes.append("source_texte=" + t["source_texte"])
+    if milieu:
+        lignes.append("source_milieu=" + milieu["source_milieu"])
     if photo:
         lignes.append("photo=" + photo)
     return lignes
@@ -218,6 +225,13 @@ def preparer_fiches(retenues, journal=print):
             fiches.append({"espece": e, "texte": t, "photo": ph})
         if n % 100 == 0:
             journal("  %d / %d" % (n, len(avec_texte)))
+    journal("Milieux (code TAXREF, phrases IA en cache)...")
+    for f in fiches:
+        f["milieu"] = milieux.milieu_espece(f["espece"], f["texte"]["texte"])
+    journal("  %d phrases IA, %d codes TAXREF seuls, %d sans milieu" % (
+        sum(1 for f in fiches if f["milieu"] and f["milieu"]["source_milieu"] != "TAXREF"),
+        sum(1 for f in fiches if f["milieu"] and f["milieu"]["source_milieu"] == "TAXREF"),
+        sum(1 for f in fiches if not f["milieu"])))
     detourees = sum(1 for f in fiches if f["photo"]["detouree"])
     journal("  %d especes avec texte et photo (%d detourees, %d photo entiere)"
             % (len(fiches), detourees, len(fiches) - detourees))
@@ -259,7 +273,7 @@ def ecrire_sd(fiches, nombre=None, dossier=SD, journal=print):
     liste = []
     for i, f in enumerate(fiches):
         e = f["espece"]
-        lignes = lignes_fiche(e, f["texte"], f["photo"]["credit"])
+        lignes = lignes_fiche(e, f["texte"], f["photo"]["credit"], f.get("milieu"))
         verifier_lignes(lignes, e["cd_nom"])
         with open(os.path.join(tmp, "%04d.txt" % i), "w", encoding="ascii",
                   newline="\n") as out:
@@ -293,6 +307,9 @@ def main():
                    help="affiche N fiches en texte, sans photo, et s'arrete")
     p.add_argument("--photos", action="store_true",
                    help="prepare textes et photos, puis la planche-contact (pc/planches/)")
+    p.add_argument("--milieux", type=int, nargs="?", const=0, metavar="N",
+                   help="redige les phrases de milieu par IA : N especes en direct "
+                        "(essai), ou toutes par lot si N est omis")
     p.add_argument("--nombre", type=int, metavar="N",
                    help="n'ecrire que N especes dans sd/ (defaut : toutes)")
     a = p.parse_args()
@@ -311,7 +328,16 @@ def main():
         for chemin in planche_contact.planches(fiches):
             print(chemin)
         return
-    ecrire_sd(preparer_fiches(retenues), a.nombre)
+    fiches = preparer_fiches(retenues)
+    if a.milieux is not None:
+        demandes = milieux.a_generer(fiches)
+        print("Phrases de milieu a rediger : %d" % len(demandes))
+        if a.milieux:
+            milieux.generer_direct(demandes[:a.milieux])
+        else:
+            milieux.generer_lot(demandes)
+        return
+    ecrire_sd(fiches, a.nombre)
 
 
 if __name__ == "__main__":
