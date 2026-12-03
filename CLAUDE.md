@@ -40,7 +40,7 @@ Raisons : les API de l'INPN sont instables depuis la cyberattaque contre le MNHN
 3. Sinon, **la fiche INPN même technique** plutôt que de perdre l'espèce.
 4. Sinon l'espèce est écartée (texte de moins de `TEXTE_MIN = 120` caractères).
 
-La ligne `taille` vient de la fiche INPN quand elle existe, quelle que soit la source du texte. Mesure de décembre 2026 sur 2 473 espèces : 669 INPN vulgarisée, 1 670 Wikipédia, 10 INPN technique, 124 sans texte, soit **2 349 espèces avec un texte**.
+La ligne `taille` vient de la fiche INPN quand elle existe, quelle que soit la source du texte. Mesure de décembre 2026 sur 2 473 espèces : 669 INPN vulgarisée, 1 670 Wikipédia, 10 INPN technique, 124 sans texte, soit **2 349 espèces avec un texte**. Après les photos (étape 4) : **2 343 espèces complètes** sur la carte SD (75 Mo).
 
 Les statuts de conservation (Liste rouge, protection, BDC) **ne sont pas utilisés** : décision de Mathieu.
 
@@ -52,7 +52,7 @@ Toutes les requêtes HTTP du script envoient un **User-Agent descriptif** (exig�
 pc/
   prepare_especes.py   # TAXREF + Wikidata + Wikipedia (+ INPN) + photos -> sd/
   render_mockup.py     # maquette PNG, FakePicoGraphics + FakeJPEG (Pillow)
-  simulateur.py/.html  # simulateur web local (repris d'astro-weather-hub)
+  maquette*.png        # maquettes (non versionnées : photos de tiers)
   cache/               # réponses API brutes (non versionné)
 data/                  # dwca-taxref/ : TAXREF v18 Darwin Core (non versionné)
 sd/                    # contenu à copier à la racine de la carte SD (non versionné)
@@ -95,7 +95,7 @@ Préparées par le script (`pc/photos.py`, décisions de Mathieu à l'étape 4) 
 - **animal détouré** avec `rembg` (modèle `isnet-general-use`, téléchargé une fois dans `~/.rembg/`, environ 1,5 s par photo sur CPU), posé sur **fond blanc** (encre pure, sans tramage) ;
 - cadre **centré sur l'animal** (boîte du masque + 10 % de marge) au rapport de la zone photo ; si le détourage échoue (masque < 2 % de l'image), recadrage central de la photo entière ;
 - contraste ×1,15 et saturation ×1,30 sur l'animal, pour mieux passer le tramage ;
-- dimensions **exactes** de la zone photo de `layout.py` (`photos.LARGEUR`, `photos.HAUTEUR`, 400×480 provisoirement : les garder synchronisées), **JPEG baseline** (pas progressif, sinon `jpegdec` échoue), qualité 85.
+- dimensions **exactes** de la zone photo de `layout.py` (`photos.LARGEUR`, `photos.HAUTEUR`, 400×480 = `layout.PHOTO_W`, `layout.PHOTO_H` : les garder synchronisées), **JPEG baseline** (pas progressif, sinon `jpegdec` échoue), qualité 85.
 
 Photos finales en cache dans `pc/cache/photos-finales/<cd_nom>.jpg` + `.json` (photo source, crédit). Vérification : planche-contact `pc/planches/planche_NN.png` (bordure rouge = détourage raté) ; photo ou espèce à écarter dans `pc/exclusions.txt` (`<cd_nom> <photo>` ou `<cd_nom> *`), puis relancer `--photos`. Le tramage 7 couleurs est fait par `jpegdec` sur le Pico, pas sur le PC.
 
@@ -120,7 +120,6 @@ python pc/prepare_especes.py --taxref data/dwca-taxref --apercu 20     # 20 fich
 python pc/render_mockup.py                                               # maquette de l'espèce du 2026-12-03
 python pc/render_mockup.py --date 2027-06-10 --vive -o pc/maquette_juin_2027.png
 python pc/render_mockup.py --index 42                                    # forcer une espèce
-python pc/simulateur.py                                                  # http://127.0.0.1:8000
 mpremote cp pico/*.py :                                                  # copie du code sur le Pico
 # puis copier le dossier sd/especes/ à la racine de la carte microSD
 ```
@@ -142,16 +141,18 @@ Validées par Mathieu :
 - **Pas de statut de conservation** à l'écran.
 - Sources : TAXREF pour la liste, GBIF pour la présence en métropole (au moins 100 observations), Wikidata pour les liens, fiche INPN vulgarisée ou Wikipédia FR pour le texte (voir « Choix du texte »), Commons ou iNaturalist pour les photos.
 
-Proposées, **à valider avec Mathieu avant de les figer** :
-- Reprendre le style d'astro-weather-hub : **thème sombre**, couleur réservée à la photo, panneau droit **monochrome** (blanc + gris tramé `_text_grey`, `_grey_rect`).
-- Photo à gauche sur toute la hauteur (environ 400×480), texte à droite.
-- **Pas d'horloge** : seule la date est affichée.
-- Ligne de crédits en bas à droite, en gris : « Texte : Wikipedia (CC BY-SA) » ou « Texte : fiche INPN (auteur) », et « Photo : auteur, licence ».
 - Espèces retenues seulement si elles ont **à la fois** un texte et une photo sous licence CC.
+
+Mise en page validée par Mathieu (étape 6, `pico/layout.py`) :
+- Photo sur **fond blanc** (détourage), **panneau droit sombre** : fond noir, texte blanc, gris en damier (`_text_grey`). Couleur réservée à la photo, panneau **monochrome** (décision de Mathieu, étape 6 : d'abord essayé tout en clair).
+- Photo 400×480 à gauche sur toute la hauteur, texte à droite (x = 414 à 784).
+- **Pas d'horloge** : seule la date (« Jeudi 3 decembre 2026 », en gris) est affichée.
+- De haut en bas : date, nom (taille 4, sinon 3 ou 2, deux lignes au plus), nom latin, groupe (gris), pointillés, « Taille : ... » (si connue), texte (taille 2, coupé sur une fin de phrase s'il déborde), crédits en bas en petit (taille 1) : « Texte : ... » et « Photo : auteur, licence (source) ».
+- Les 2 343 fiches tiennent toutes (vérifié sur les plus longues : nom de 54 caractères, texte de 501, crédits sur 2 lignes). Auteurs INPN raccourcis sur PC (`textes.auteur_inpn` : organismes entre parenthèses retirés, « X et al. » au-delà de 40 caractères).
 
 ## Licences et dépôt Git
 
-- **Ne jamais versionner** `data/` (TAXREF), `pc/cache/`, `sd/`, `pc/planches/` ni `.venv/` : les photos appartiennent à leurs auteurs, et on ne redistribue pas les données tierces (la version GBIF de TAXREF est en CC BY 4.0, mais les conditions de l'INPN interdisent de remettre en ligne le référentiel sans autorisation de PatriNat). Créditer « TAXREF v18, PatriNat (OFB-MNHN-CNRS-IRD), CC BY 4.0 ». Les mettre dans `.gitignore`. On versionne le **script** qui produit ces fichiers, pas les fichiers.
+- **Ne jamais versionner** `data/` (TAXREF), `pc/cache/`, `sd/`, `pc/planches/`, les maquettes `pc/maquette*.png` ni `.venv/` : les photos appartiennent à leurs auteurs, et on ne redistribue pas les données tierces (la version GBIF de TAXREF est en CC BY 4.0, mais les conditions de l'INPN interdisent de remettre en ligne le référentiel sans autorisation de PatriNat). Créditer « TAXREF v18, PatriNat (OFB-MNHN-CNRS-IRD), CC BY 4.0 ». Les mettre dans `.gitignore`. On versionne le **script** qui produit ces fichiers, pas les fichiers.
 - Usage strictement personnel et non commercial : compatible avec les licences CC BY-NC et CC BY-NC-SA, **à condition d'afficher l'auteur et la licence** de chaque photo et la source de chaque texte.
 
 ## Non testé / à vérifier
@@ -163,4 +164,4 @@ Proposées, **à valider avec Mathieu avant de les figer** :
 - API exacte de `jpegdec` sur le firmware installé (`JPEG(display)`, `open_file()`, `decode(x, y, scale, dither=True)`), et montage de la carte SD (`sdcard.SDCard` sur `SPI(0)`, broches propres à l'Inky Frame).
 - Rendu réel d'une photo tramée en 7 couleurs d'encre, surtout pour les espèces ternes (brun, gris).
 - Mémoire pendant le décodage JPEG et le dessin, à mesurer avec `gc.mem_free()`.
-- Rendu réel de la police `bitmap8` (la maquette l'imite avec DejaVu Sans Bold) et lisibilité du gris tramé.
+- Rendu réel de la police `bitmap8` (la maquette l'imite avec DejaVu Sans Bold) et lisibilité du gris tramé et des crédits en taille 1. `layout.JPEG_SCALE_FULL = 0` suppose la valeur de `jpegdec.JPEG_SCALE_FULL`.

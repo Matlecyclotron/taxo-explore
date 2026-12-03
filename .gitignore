@@ -16,3 +16,4 @@ pico/config_local.py
 # Images contenant des photos d'auteurs (planches de verification)
 pc/planches/
 pc/planche*.png
+pc/maquette*.png

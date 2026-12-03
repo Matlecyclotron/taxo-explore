@@ -193,15 +193,38 @@ def taille_inpn(rubriques):
     t = re.sub(r"\s*:\s*", " ", t)
     t = re.sub(r"(\d)\s*-\s*(\d)", r"\1 a \2", t)
     t = re.sub(r"\s+(Envergure|Poids|Longueur|Hauteur)\b", lambda m: ", " + m.group(1).lower(), t)
+    t = re.sub(r"\.\s*,", ",", t)          # '28 a 36 cm., envergure' -> 'cm, envergure'
     t = t.strip(" .")
     return t if len(t) <= 60 else None
+
+
+AUTEUR_MAX = 40
+
+
+def auteur_inpn(a):
+    """Auteur(s) d'une fiche INPN, court pour la ligne de credits :
+    parentheses retirees (organismes), 'X et al.' si trop long."""
+    a = a or ""
+    while True:
+        b = re.sub(r"\s*\([^()]*\)", "", a)
+        if b == a:
+            break
+        a = b
+    a = re.sub(r"(?i)^(compilee?s?|redigee?s?|realisee?s?) par\s+", "", a)
+    a = re.sub(r"\s+a partir d.*$", "", a)
+    a = re.sub(r"\s+", " ", a).strip(" .,;")
+    if len(a) > AUTEUR_MAX:
+        premier = re.split(r",| & | et ", a)[0].strip(" .,;")
+        a = premier + " et al." if len(premier) <= AUTEUR_MAX - 7 else premier[:AUTEUR_MAX - 3] + "..."
+    return a
 
 
 # Phrase collee a la precedente sans point dans les fiches INPN :
 # "...creees par l'Homme Dans sa forme..." -> "...par l'Homme. Dans sa forme..."
 _DEBUT_PHRASE = re.compile(
     r"(?<=[a-zà-ÿ)]) (?=(?:Le|La|Les|Il|Elle|Ils|Elles|Dans|Son|Sa|Ses|Cette|Ce|Cet|"
-    r"Une|Un|Leur|Leurs|On|Chez|Sur|Au|Aux|Les|C'est|L'|Sous|Tete|Tête|Corps|Ailes|Pattes) )")
+    r"Une|Un|Leur|Leurs|On|Chez|Sur|Au|Aux|Les|C'est|Sous|Tete|Tête|Corps|Ailes|Pattes) "
+    r"|L'[a-zà-ÿ])")
 
 
 def _ponctuer(t):
@@ -277,7 +300,8 @@ def texte_espece(e, seuil_jargon=SEUIL_JARGON):
         brut = texte_inpn(f["rubriques"])
         texte = _preparer(brut) if brut else None
         if texte:
-            source = "Fiche INPN" + (" (%s)" % f["auteur"] if f["auteur"] else "")
+            auteur = auteur_inpn(sans_accents(f["auteur"]))
+            source = "Fiche INPN" + (" (%s)" % auteur if auteur else "")
             inpn = {"texte": texte, "source_texte": sans_accents(source),
                     "jargon": round(jargon(texte), 1)}
     taille = sans_accents(taille) if taille else None

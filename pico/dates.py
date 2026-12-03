@@ -51,3 +51,8 @@ def local_now(utc, base, eu_dst=True):
     z = days_from_civil(y, m, d) + h // 24
     y, m, d = civil_from_days(z)
     return y, m, d, h % 24, mi
+
+
+def jour_semaine(y, m, d):
+    """0 = lundi ... 6 = dimanche (le 1970-01-01 etait un jeudi)."""
+    return (days_from_civil(y, m, d) + 3) % 7
