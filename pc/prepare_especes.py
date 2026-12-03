@@ -4,6 +4,10 @@ Etape 1 (selection) : especes valides de TAXREF v18, avec un nom francais,
 reliees a GBIF par Wikidata (P3186 -> P846) et observees en France
 metropolitaine d'apres GBIF.
 
+Etape 2 (liens) : pour chaque espece retenue, Wikidata donne le titre de
+l'article Wikipedia FR, les images Commons (P18) et l'identifiant iNaturalist
+(P3151). Les especes sans article ni source de photo sont ecartees.
+
     python pc/prepare_especes.py --taxref data/dwca-taxref --stats
 """
 
@@ -68,6 +72,25 @@ def selection(dossier_taxref, regne="Animalia", seuil_obs=SEUIL_OBS, journal=pri
     return retenues
 
 
+def ajouter_liens(retenues, journal=print):
+    """Ajoute article / images / inat ; ne garde que les especes qui ont un
+    article Wikipedia FR et au moins une source de photo (Commons ou iNat)."""
+    journal("Liens Wikidata (article, images, iNaturalist)...")
+    liens = wikidata.liens(e["cd_nom"] for e in retenues)
+    gardees = []
+    for e in retenues:
+        l = liens.get(e["cd_nom"], {})
+        e["wikidata"] = l.get("items", [])
+        e["article"] = l.get("article")
+        e["images"] = l.get("images", [])
+        e["inat"] = l.get("inat", [])
+        if e["article"] and (e["images"] or e["inat"]):
+            gardees.append(e)
+    journal("  %d especes avec un article Wikipedia FR et une source de photo"
+            % len(gardees))
+    return gardees
+
+
 def afficher_stats(retenues):
     print()
     print("Repartition par groupe :")
@@ -76,13 +99,14 @@ def afficher_stats(retenues):
         print("  %-16s %5d" % (g, n))
     print()
     print("Par nombre d'observations :")
-    for s in (10, 50, 100, 500, 1000, 10000):
+    for s in (100, 500, 1000, 10000):
         print("  >= %-6d %5d especes" % (s, sum(1 for e in retenues if e["obs"] >= s)))
     print()
     print("Exemples (une espece sur %d) :" % max(1, len(retenues) // 15))
     for e in retenues[::max(1, len(retenues) // 15)]:
-        print("  %7d  %-32s %-32s %-12s %8d obs"
-              % (e["cd_nom"], e["nom"][:32], e["latin"][:32], e["groupe"][:12], e["obs"]))
+        print("  %7d  %-28s %-28s %-11s %7d obs  wiki: %s"
+              % (e["cd_nom"], e["nom"][:28], e["latin"][:28], e["groupe"][:11],
+                 e["obs"], e["article"]))
 
 
 def main():
@@ -98,6 +122,7 @@ def main():
     a = p.parse_args()
 
     retenues = selection(a.taxref, a.regne, a.min_obs)
+    retenues = ajouter_liens(retenues)
     if a.stats:
         afficher_stats(retenues)
         return

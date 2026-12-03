@@ -29,3 +29,59 @@ SELECT ?taxref ?gbif WHERE {
         except ValueError:
             pass
     return out
+
+
+_REQ_LIENS = """
+SELECT ?taxref ?item ?article ?image ?inat WHERE {
+  VALUES ?taxref { %s }
+  ?item wdt:P3186 ?taxref .
+  OPTIONAL { ?article schema:about ?item ;
+                      schema:isPartOf <https://fr.wikipedia.org/> . }
+  OPTIONAL { ?item wdt:P18 ?image . }
+  OPTIONAL { ?item wdt:P3151 ?inat . }
+}"""
+
+PAQUET = 300
+
+
+def _titre_wikipedia(url):
+    """'https://fr.wikipedia.org/wiki/Pic_noir' -> 'Pic noir'."""
+    from urllib.parse import unquote
+    return unquote(url.rsplit("/wiki/", 1)[1]).replace("_", " ")
+
+
+def _fichier_commons(url):
+    """'http://commons.wikimedia.org/wiki/Special:FilePath/A%20b.jpg' -> 'A b.jpg'."""
+    from urllib.parse import unquote
+    return unquote(url.rsplit("/", 1)[1])
+
+
+def liens(cd_noms):
+    """{cd_nom: {"items", "article", "images", "inat"}} pour les cd_nom donnes.
+
+    Plusieurs elements Wikidata peuvent porter le meme cd_nom : on les garde
+    tous (items) et on reunit leurs liens. article : titre frwiki (ou None),
+    images : fichiers Commons P18 (liste), inat : identifiants iNaturalist.
+    Requetes par paquets de PAQUET identifiants (cache : meme paquet, meme URL).
+    """
+    cd_noms = sorted(set(cd_noms))
+    out = {}
+    for i in range(0, len(cd_noms), PAQUET):
+        paquet = cd_noms[i:i + PAQUET]
+        valeurs = " ".join('"%d"' % cd for cd in paquet)
+        for l in requete(_REQ_LIENS % valeurs):
+            cd = int(l["taxref"])
+            e = out.setdefault(cd, {"items": [], "article": None,
+                                    "images": [], "inat": []})
+            q = l["item"].rsplit("/", 1)[1]
+            if q not in e["items"]:
+                e["items"].append(q)
+            if "article" in l and not e["article"]:
+                e["article"] = _titre_wikipedia(l["article"])
+            if "image" in l:
+                f = _fichier_commons(l["image"])
+                if f not in e["images"]:
+                    e["images"].append(f)
+            if "inat" in l and l["inat"] not in e["inat"]:
+                e["inat"].append(l["inat"])
+    return out

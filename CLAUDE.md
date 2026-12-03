@@ -139,7 +139,7 @@ Proposées, **à valider avec Mathieu avant de les figer** :
 
 - Disponibilité réelle des API depuis le PC de Mathieu : `taxref.mnhn.fr/api` (souvent indisponible depuis la cyberattaque), Wikidata, Wikipédia, iNaturalist. Les formats de réponse de l'API TAXREF ont été déduits d'enregistrements de 2022 (paquet R `rtaxref`).
 - ~~Noms des colonnes de TAXREF et présence en métropole~~ : vérifiés à l'étape 1 (décembre 2026). 12 176 espèces animales valides avec un nom français, 11 555 reliées à GBIF par Wikidata, 5 478 observées au moins 10 fois en métropole (4 038 au moins 100 fois).
-- Nombre d'espèces animales qui ont à la fois un article Wikipédia FR, un lien Wikidata P3186 et une photo sous licence CC.
+- Nombre d'espèces animales qui ont à la fois un article Wikipédia FR, un lien Wikidata P3186 et une photo sous licence CC : étape 2 (décembre 2026), 2 473 des 4 038 espèces retenues ont un article frwiki et une source de photo (P18 ou P3151) ; la licence de chaque photo reste à vérifier (étape 4). Les insectes sont les plus touchés (1 238 sur 2 390).
 - Qualité des introductions Wikipédia pour les petites espèces (insectes, araignées) : parfois une seule ligne. Envisager une longueur minimale de texte pour retenir une espèce.
 - API exacte de `jpegdec` sur le firmware installé (`JPEG(display)`, `open_file()`, `decode(x, y, scale, dither=True)`), et montage de la carte SD (`sdcard.SDCard` sur `SPI(0)`, broches propres à l'Inky Frame).
 - Rendu réel d'une photo tramée en 7 couleurs d'encre, surtout pour les espèces ternes (brun, gris).
