@@ -13,7 +13,7 @@ from html.parser import HTMLParser
 
 from PIL import Image, ImageOps
 
-from textes import sans_accents
+from textes import pour_affichage
 from web import get_bytes, get_json
 
 # Zone photo de layout.py (photo a gauche sur toute la hauteur : proposition
@@ -78,7 +78,7 @@ def nettoyer_auteur(auteur):
     a = _texte_html(auteur)
     a = re.sub(r"^(User|Utilisateur)\s*:\s*", "", a, flags=re.I)
     a = re.sub(r"\s*\((talk|discussion)\)", "", a, flags=re.I)
-    a = sans_accents(a).strip(" ,.;")
+    a = pour_affichage(a).strip(" ,.;")
     if len(a) > AUTEUR_MAX:
         a = a[:AUTEUR_MAX - 3].rsplit(" ", 1)[0].rstrip(" ,;") + "..."
     return a or "auteur inconnu"
@@ -361,7 +361,8 @@ def photo_espece(e, commons, inat, exclus=()):
             with open(base + ".json", encoding="utf-8") as f:
                 meta = json.load(f)
             if meta["fichier"] == p["fichier"] and os.path.exists(base + ".jpg"):
-                return dict(meta, chemin=base + ".jpg")
+                # credit recalcule (il peut changer sans changer la photo)
+                return dict(meta, credit=credit(p), chemin=base + ".jpg")
         try:
             final, detouree = preparer_photo(image(p))
         except Exception as ex:          # image illisible ou telechargement rate

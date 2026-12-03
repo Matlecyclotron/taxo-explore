@@ -14,7 +14,7 @@ Projet frère d'**astro-weather-hub** (système solaire + météo de l'espace), 
 
 - Pimoroni **Inky Frame 7.3"** : Raspberry Pi Pico W, écran 800×480, 7 couleurs (noir, blanc, vert, bleu, rouge, jaune, orange), **lecteur de carte microSD**. Un rafraîchissement prend environ 30 à 40 s.
 - Firmware **MicroPython Pimoroni pour Inky Frame**, qui fournit `picographics`, `inky_frame` et `jpegdec` (décodage JPEG avec tramage 7 couleurs).
-- Police `bitmap8` sans accents : **tous les textes affichés sont écrits sans accents**.
+- Les polices du firmware (`bitmap8`…) n'ont que l'ASCII : le projet a **sa propre police bitmap avec accents** (voir « Police avec accents »).
 
 ## État d'avancement (3 décembre 2026)
 
@@ -78,23 +78,25 @@ pico/
   sd.py                # montage de la carte SD sur /sd
   espece.py            # choix de l'espèce du jour, lecture de NNNN.txt
   layout.py            # dessin 800x480
+  police.py            # police bitmap avec accents (segments dessinés par rectangle)
+  polices/             # sans-gras-1..4.bin (une par taille), LICENCE.txt — faits par pc/polices.py
   portail.py           # portail captif de configuration du Wi-Fi (indépendant du projet)
   main.py              # boucle principale
 ```
 
 ### Format d'une fiche `NNNN.txt`
 
-Texte UTF-8 **déjà sans accents**, une clé par ligne, lu ligne à ligne par le Pico :
+Texte UTF-8 **avec accents**, limité aux caractères de la police du cadre (`polices.JEU`), une clé par ligne, lu ligne à ligne par le Pico :
 
 ```
 nom=Moineau soulcie
 latin=Petronia petronia
 groupe=Oiseaux - Passeridae
-taille=15 a 17 cm, 28 a 32 g
-milieu=Dans les rochers, falaises et vieux murs ensoleilles du Midi, jusqu'a 1 500 m.
-texte=Le plus grand des moineaux de France : tete large, gros bec couleur chair...
+taille=15 à 17 cm, 28 à 32 g
+milieu=Dans les rochers, falaises et vieux murs ensoleillés du Midi, jusqu'à 1 500 m.
+texte=Le plus grand des moineaux de France : tête large, gros bec couleur chair...
 source_texte=Fiche INPN (J. Comolet-Tirman)
-source_milieu=resume IA d'apres TAXREF, INPN, Wikipedia
+source_milieu=résumé IA d'après TAXREF, INPN, Wikipédia
 photo=J.-C. de Massary, CC BY-NC-SA
 ```
 
@@ -112,7 +114,7 @@ Photos finales en cache dans `pc/cache/photos-finales/<cd_nom>.jpg` + `.json` (p
 
 ### Choix de l'espèce du jour
 
-L'ordre des espèces est **fixé une fois pour toutes sur le PC**, puis numéroté : tri sur `sha1("<GRAINE>-<cd_nom>")` (`prepare_especes.cle_ordre`), pseudo-aléatoire mais stable (écarter une espèce ne bouleverse pas l'ordre des autres, contrairement à un mélange). `sd/especes/` est reconstruit entièrement à chaque écriture (dossier temporaire puis remplacement), et chaque ligne est vérifiée (ASCII imprimable, `cle=valeur`). Sur le Pico : `index = days_from_civil(date_locale) % N`. Déterministe, pas de `random`, pas de LCG, la même espèce toute la journée, aucune répétition avant N jours.
+L'ordre des espèces est **fixé une fois pour toutes sur le PC**, puis numéroté : tri sur `sha1("<GRAINE>-<cd_nom>")` (`prepare_especes.cle_ordre`), pseudo-aléatoire mais stable (écarter une espèce ne bouleverse pas l'ordre des autres, contrairement à un mélange). `sd/especes/` est reconstruit entièrement à chaque écriture (dossier temporaire puis remplacement), et chaque ligne est vérifiée (`cle=valeur`, caractères de la police seulement). Sur le Pico : `index = days_from_civil(date_locale) % N`. Déterministe, pas de `random`, pas de LCG, la même espèce toute la journée, aucune répétition avant N jours.
 
 ### Boucle `main.py`
 
@@ -142,18 +144,30 @@ python pc/prepare_especes.py --taxref data/dwca-taxref --apercu 20     # 20 fich
 python pc/render_mockup.py                                               # maquette de l'espèce du 2026-12-03
 python pc/render_mockup.py --date 2027-06-10 --vive -o pc/maquette_juin_2027.png
 python pc/render_mockup.py --index 42                                    # forcer une espèce
+python pc/polices.py                                                     # régénère pico/polices/*.bin (après changement du jeu de caractères)
 mpremote cp pico/*.py :                                                  # copie du code sur le Pico
+mpremote cp -r pico/polices :                                            # et des polices (dossier /polices du Pico)
 # puis copier le dossier sd/especes/ à la racine de la carte microSD
 ```
 
 `--vive` utilise des couleurs saturées pour l'écran du PC. Sans cette option, la palette imite les encres réelles, plus ternes. Après chaque changement de mise en page, régénère `pc/maquette.png`, `pc/maquette_couleurs_vives.png` et `pc/maquette_juin_2027.png`, puis regarde le résultat.
+
+### Police avec accents (`pico/police.py`, `pc/polices.py`)
+
+Demandée par Mathieu (décembre 2026) : les polices du firmware n'ont que l'ASCII. `pico/police.py` et `pc/polices.py` sont **communs avec astro-weather-hub** (qui génère aussi la taille 5 : `--echelles 1 2 3 4 5`) : garder les copies identiques.
+- `pc/polices.py` rend sur le PC chaque caractère de **DejaVu Sans Bold** (taille 9 px × `scale`, sans anticrénelage, exactement comme l'ancienne maquette) et l'enregistre en **segments horizontaux** dans `pico/polices/sans-gras-<scale>.bin` (scale 1 à 4, 11 à 38 Ko). Jeu de caractères : ASCII, Latin-1, Latin étendu A, ponctuation typographique (337 caractères, triés).
+- `pico/police.py` garde en mémoire la table (6 octets par caractère, recherche par dichotomie), lit les dessins dans le fichier à la demande et les garde en cache ; chaque segment = un `d.rectangle(x, y, n, 1)`. Caractère absent → « ? ». Sans fichier de police → repli sur la police du firmware, accents retirés (`police.ascii`).
+- La maquette PC passe par le même module : **le rendu PC est celui du cadre**.
+- Licence : DejaVu (Bitstream Vera + domaine public), copiée dans `pico/polices/LICENCE.txt` ; les fichiers ne portent pas les noms « Bitstream » ni « Vera » (exigé pour les versions modifiées).
+- Les phrases de milieu sont demandées au modèle avec le groupe et la description **sans accents** (comme lors de leur génération) : sinon leur empreinte change et tout serait à repayer.
 
 ## Règles de code
 
 - `pico/*.py` doit rester **compatible MicroPython** : pas de `datetime`, pas de f-strings complexes, pas de `random`, pas de bibliothèque externe, pas de `json.load` sur de gros fichiers. La maquette PC importe ces modules **sans les modifier**.
 - `layout.py` n'utilise que l'API PicoGraphics (`set_pen`, `clear`, `rectangle`, `circle`, `line`, `pixel`, `triangle`, `text`, `measure_text`) et `jpegdec`. Toute nouvelle primitive doit aussi être ajoutée à `FakePicoGraphics` / `FakeJPEG` dans `pc/render_mockup.py`.
 - Lire les fiches **ligne à ligne** ; ne jamais charger un fichier entier dont la taille n'est pas bornée.
-- Le retrait des accents, le nettoyage du HTML des fiches INPN et la coupe des textes se font **uniquement dans `prepare_especes.py`**.
+- Le filtrage des caractères (`textes.pour_affichage` → `polices.pour_police`), le nettoyage du HTML des fiches INPN et la coupe des textes se font **uniquement sur le PC**.
+- Dans `layout.py`, tout texte passe par `_text` / `_width` (police du projet) ; jamais `d.text` directement.
 - `FakeJPEG` (maquette) imite `jpegdec` avec Pillow : ouverture du fichier, conversion vers la palette 7 couleurs avec tramage Floyd-Steinberg, collage à (x, y).
 
 ## Décisions de design
@@ -190,4 +204,4 @@ Mise en page validée par Mathieu (étape 6, `pico/layout.py`) :
 - Mémoire pendant le décodage JPEG et le dessin, à mesurer avec `gc.mem_free()`.
 - Portail sur le vrai Pico W : paramètres de `WLAN(AP_IF).config` (`ssid`/`key`, repli `essid`/`password`), adresse du point d'accès, ouverture automatique de la page sur Android et iPhone, `select.poll` sur deux sockets, `inky_frame.button_e.read()` au démarrage.
 - Module `sdcard` présent dans le firmware Pimoroni et broches SPI0 de la carte SD (18, 19, 16, CS 22), d'après les exemples Pimoroni.
-- Rendu réel de la police `bitmap8` (la maquette l'imite avec DejaVu Sans Bold) et lisibilité du gris tramé et des crédits en taille 1. `layout.JPEG_SCALE_FULL = 0` suppose la valeur de `jpegdec.JPEG_SCALE_FULL`.
+- Police du projet sur le Pico : durée du dessin (environ 7 000 `rectangle` par écran, estimé à moins d'une seconde), lecture des fichiers `/polices/*.bin`, `__file__` des modules. Lisibilité du gris tramé et des crédits en taille 1 (DejaVu Sans Bold 9 px sans anticrénelage). `layout.JPEG_SCALE_FULL = 0` suppose la valeur de `jpegdec.JPEG_SCALE_FULL`.

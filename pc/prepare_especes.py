@@ -42,6 +42,7 @@ sys.path.insert(0, ICI)
 import gbif      # noqa: E402
 import milieux   # noqa: E402
 import photos    # noqa: E402
+import polices   # noqa: E402
 import taxref    # noqa: E402
 import textes    # noqa: E402
 import wikidata  # noqa: E402
@@ -50,33 +51,33 @@ import wikidata  # noqa: E402
 # dans TAXREF, arachnides a separer), puis la classe, puis l'embranchement.
 ORDRES = {
     "Squamata": "Reptiles", "Chelonii": "Reptiles", "Testudines": "Reptiles",
-    "Araneae": "Araignees", "Scorpiones": "Scorpions",
+    "Araneae": "Araignées", "Scorpiones": "Scorpions",
     "Ixodida": "Acariens", "Trombidiformes": "Acariens",
 }
 CLASSES = {
-    "Aves": "Oiseaux", "Mammalia": "Mammiferes", "Amphibia": "Amphibiens",
+    "Aves": "Oiseaux", "Mammalia": "Mammifères", "Amphibia": "Amphibiens",
     "Reptilia": "Reptiles", "Squamata": "Reptiles", "Testudines": "Reptiles",
     "Actinopterygii": "Poissons", "Elasmobranchii": "Poissons",
     "Holocephali": "Poissons", "Petromyzonti": "Poissons",
-    "Leptocardii": "Cephalocordes",
+    "Leptocardii": "Céphalocordés",
     "Ascidiacea": "Ascidies", "Thaliacea": "Salpes",
     "Insecta": "Insectes", "Entognatha": "Collemboles", "Arachnida": "Arachnides",
     "Chilopoda": "Myriapodes", "Diplopoda": "Myriapodes",
-    "Malacostraca": "Crustaces", "Hexanauplia": "Crustaces",
-    "Copepoda": "Crustaces", "Branchiopoda": "Crustaces",
+    "Malacostraca": "Crustacés", "Hexanauplia": "Crustacés",
+    "Copepoda": "Crustacés", "Branchiopoda": "Crustacés",
     "Gastropoda": "Mollusques", "Bivalvia": "Mollusques", "Cephalopoda": "Mollusques",
-    "Polychaeta": "Annelides", "Clitellata": "Annelides",
-    "Anthozoa": "Cnidaires", "Hydrozoa": "Cnidaires", "Scyphozoa": "Meduses",
-    "Tentaculata": "Ctenophores",
+    "Polychaeta": "Annélides", "Clitellata": "Annélides",
+    "Anthozoa": "Cnidaires", "Hydrozoa": "Cnidaires", "Scyphozoa": "Méduses",
+    "Tentaculata": "Cténophores",
     "Echinoidea": "Oursins", "Holothuroidea": "Holothuries",
-    "Asteroidea": "Etoiles de mer", "Ophiuroidea": "Ophiures",
+    "Asteroidea": "Étoiles de mer", "Ophiuroidea": "Ophiures",
     "Gymnolaemata": "Bryozoaires", "Phylactolaemata": "Bryozoaires",
     "Sipunculidea": "Siponcles",
 }
 EMBRANCHEMENTS = {
     "Platyhelminthes": "Vers plats", "Xenacoelomorpha": "Vers plats",
-    "Annelida": "Annelides", "Cnidaria": "Cnidaires", "Mollusca": "Mollusques",
-    "Echinodermata": "Echinodermes", "Bryozoa": "Bryozoaires",
+    "Annelida": "Annélides", "Cnidaria": "Cnidaires", "Mollusca": "Mollusques",
+    "Echinodermata": "Échinodermes", "Bryozoa": "Bryozoaires",
 }
 
 SEUIL_OBS = 100
@@ -159,9 +160,9 @@ def afficher_stats(retenues):
 def lignes_fiche(e, t, photo=None, milieu=None):
     """Lignes 'cle=valeur' de la fiche NNNN.txt (texte deja sans accents)."""
     lignes = [
-        "nom=" + textes.sans_accents(e["nom"]),
-        "latin=" + textes.sans_accents(e["latin"]),
-        "groupe=" + textes.sans_accents("%s - %s" % (e["groupe"], e["famille"])
+        "nom=" + textes.pour_affichage(e["nom"]),
+        "latin=" + textes.pour_affichage(e["latin"]),
+        "groupe=" + textes.pour_affichage("%s - %s" % (e["groupe"], e["famille"])
                                         if e["famille"] else e["groupe"]),
     ]
     if t["taille"]:
@@ -248,13 +249,16 @@ def cle_ordre(cd_nom):
 
 
 def verifier_lignes(lignes, cd_nom):
-    """Le Pico lit des lignes 'cle=valeur' en ASCII (police bitmap8)."""
+    """Le Pico lit des lignes 'cle=valeur' en UTF-8, limitees aux caracteres
+    de sa police (pc/polices.py)."""
     for l in lignes:
         cle, egal, valeur = l.partition("=")
         if not egal or not valeur or "\n" in l or "\r" in l:
             raise ValueError("cd_nom %d : ligne invalide %r" % (cd_nom, l))
-        if any(not 32 <= ord(c) < 127 for c in l):
-            raise ValueError("cd_nom %d : caractere non ASCII dans %r" % (cd_nom, l))
+        hors = [c for c in l if c not in polices.JEU]
+        if hors:
+            raise ValueError("cd_nom %d : caracteres %r absents de la police dans %r"
+                             % (cd_nom, hors, l))
 
 
 def ecrire_sd(fiches, nombre=None, dossier=SD, journal=print):
@@ -275,17 +279,24 @@ def ecrire_sd(fiches, nombre=None, dossier=SD, journal=print):
         e = f["espece"]
         lignes = lignes_fiche(e, f["texte"], f["photo"]["credit"], f.get("milieu"))
         verifier_lignes(lignes, e["cd_nom"])
-        with open(os.path.join(tmp, "%04d.txt" % i), "w", encoding="ascii",
+        with open(os.path.join(tmp, "%04d.txt" % i), "w", encoding="utf-8",
                   newline="\n") as out:
             out.write("\n".join(lignes) + "\n")
         shutil.copyfile(f["photo"]["chemin"], os.path.join(tmp, "%04d.jpg" % i))
-        liste.append("%04d\t%d\t%s\t%s" % (i, e["cd_nom"], textes.sans_accents(e["nom"]),
+        liste.append("%04d\t%d\t%s\t%s" % (i, e["cd_nom"], textes.pour_affichage(e["nom"]),
                                            e["latin"]))
     with open(os.path.join(tmp, "index.txt"), "w", encoding="ascii", newline="\n") as out:
         out.write("nombre=%d\nversion=%s\ngraine=%d\n"
                   % (len(fiches), time.strftime("%Y-%m-%d"), GRAINE))
     shutil.rmtree(final, ignore_errors=True)
     os.replace(tmp, final)
+    with open(os.path.join(dossier, "milieux.txt"), "w", encoding="utf-8", newline="\n") as out:
+        out.write("# numero\tsource\tnom\tmilieu (a relire)\n")
+        for i, f in enumerate(fiches):
+            m = f.get("milieu") or {}
+            out.write("%04d\t%s\t%s\t%s\n" % (
+                i, "IA" if m.get("source_milieu", "TAXREF") != "TAXREF" else "TAXREF",
+                textes.pour_affichage(f["espece"]["nom"]), m.get("milieu", "")))
     with open(os.path.join(dossier, "liste.txt"), "w", encoding="utf-8", newline="\n") as out:
         out.write("# numero\tcd_nom\tnom\tlatin (pour le PC, pas pour la carte SD)\n")
         out.write("\n".join(liste) + "\n")

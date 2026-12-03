@@ -63,7 +63,7 @@ def mettre_a_l_heure(au_demarrage):
         net.connect(ids[0], ids[1])
     except OSError:
         if au_demarrage:
-            configurer("Connexion impossible a %s : verifiez le mot de passe." % ids[0])
+            configurer("Connexion impossible à %s : vérifiez le mot de passe." % ids[0])
         return False
     try:
         net.sync_time()

@@ -37,6 +37,14 @@ _REMPLACEMENTS = {
 }
 
 
+def pour_affichage(texte):
+    """Texte pour l'ecran : accents gardes, caracteres absents de la police
+    du cadre (pc/polices.py) remplaces ou supprimes, espaces resserres."""
+    from polices import pour_police
+    texte = re.sub(r"[\u00a0\u2009\u202f]", " ", texte)
+    return re.sub(r" {2,}", " ", pour_police(texte)).strip()
+
+
 def sans_accents(texte):
     """Texte ASCII imprimable : accents retires, ligatures et guillemets
     remplaces, caracteres restants supprimes."""
@@ -299,8 +307,8 @@ SEUIL_JARGON = 4.0       # termes pour 100 mots, au-dela : Wikipedia
 
 
 def jargon(texte):
-    """Nombre de termes techniques pour 100 mots (texte sans accents)."""
-    mots = re.findall(r"[a-z][a-z'-]*", texte.lower())
+    """Nombre de termes techniques pour 100 mots."""
+    mots = re.findall(r"[a-z][a-z'-]*", sans_accents(texte).lower())
     if not mots:
         return 0.0
     t = " " + " ".join(mots) + " "
@@ -309,7 +317,7 @@ def jargon(texte):
 
 
 def _preparer(brut):
-    texte = couper(sans_accents(alleger(brut)))
+    texte = couper(pour_affichage(alleger(brut)))
     return texte if len(texte) >= TEXTE_MIN else None
 
 
@@ -329,17 +337,17 @@ def texte_espece(e, seuil_jargon=SEUIL_JARGON):
         brut = texte_inpn(f["rubriques"])
         texte = _preparer(brut) if brut else None
         if texte:
-            auteur = auteur_inpn(sans_accents(f["auteur"]))
+            auteur = auteur_inpn(pour_affichage(f["auteur"]))
             source = "Fiche INPN" + (" (%s)" % auteur if auteur else "")
-            inpn = {"texte": texte, "source_texte": sans_accents(source),
+            inpn = {"texte": texte, "source_texte": pour_affichage(source),
                     "jargon": round(jargon(texte), 1)}
-    taille = sans_accents(taille) if taille else None
+    taille = pour_affichage(taille) if taille else None
     if inpn and inpn["jargon"] <= seuil_jargon:
         return dict(inpn, taille=taille)
     brut = texte_wikipedia(e["article"]) if e.get("article") else None
     texte = _preparer(brut) if brut else None
     if texte:
-        return {"texte": texte, "source_texte": "Wikipedia (CC BY-SA)",
+        return {"texte": texte, "source_texte": "Wikipédia (CC BY-SA)",
                 "taille": taille, "jargon": round(jargon(texte), 1)}
     if inpn:
         return dict(inpn, taille=taille)

@@ -6,8 +6,11 @@
 # N'utilise que l'API PicoGraphics (set_pen, clear, rectangle, line, pixel,
 # text, measure_text) et un objet JPEG (jpegdec) passe en parametre. Sur PC,
 # pc/render_mockup.py fournit des imitations qui produisent un PNG.
+# Textes avec accents : police bitmap de police.py (repli sur la police du
+# firmware, sans accents, si les fichiers pico/polices/ manquent).
 
 import dates
+import police
 
 # Palette Inky Frame 7.3" (index des encres)
 BLACK, WHITE, GREEN, BLUE, RED, YELLOW, ORANGE = 0, 1, 2, 3, 4, 5, 6
@@ -27,19 +30,24 @@ Y_HAUT, Y_BAS = 16, H - 12
 JPEG_SCALE_FULL = 0             # jpegdec.JPEG_SCALE_FULL
 
 JOURS = ("Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche")
-MOIS = ("janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet",
-        "aout", "septembre", "octobre", "novembre", "decembre")
+MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet",
+        "août", "septembre", "octobre", "novembre", "décembre")
 
 
 # ---------------------------------------------------------------- outils
 
 def _text(d, s, x, y, scale=1, pen=FG):
     d.set_pen(pen)
-    d.text(s, int(x), int(y), -1, scale)
+    p = police.police(scale)
+    if p:
+        p.dessiner(d, s, int(x), int(y))
+    else:
+        d.text(police.ascii(s), int(x), int(y), -1, scale)
 
 
 def _width(d, s, scale=1):
-    return d.measure_text(s, scale)
+    p = police.police(scale)
+    return p.largeur(s) if p else d.measure_text(police.ascii(s), scale)
 
 
 def _text_grey(d, s, x, y, scale=2):
@@ -47,7 +55,7 @@ def _text_grey(d, s, x, y, scale=2):
     _text(d, s, x, y, scale, FG)
     w, h = _width(d, s, scale), 8 * scale
     d.set_pen(BG)
-    for yy in range(int(y) - scale, int(y) + h + scale):
+    for yy in range(int(y) - 3 * scale, int(y) + h + scale):   # accents compris
         for xx in range(int(x) + yy % 2, int(x) + w + 1, 2):
             d.pixel(xx, yy)
 
@@ -201,10 +209,10 @@ def draw_portail(d, nom, mot_de_passe, ip, erreur=None, delai_min=10):
             y += 22
         y += 12
     else:
-        _text_grey(d, "Le cadre ne connait pas encore votre box.", x, y, 2)
+        _text_grey(d, "Le cadre ne connaît pas encore votre box.", x, y, 2)
         y += 34
     etapes = (
-        ("1.", "Sur votre telephone, connectez-vous au reseau Wi-Fi :"),
+        ("1.", "Sur votre téléphone, connectez-vous au réseau Wi-Fi :"),
         (None, nom),
         (None, "mot de passe : " + mot_de_passe),
         ("2.", "Une page s'ouvre (sinon, allez sur http://%s )." % ip),
@@ -222,8 +230,8 @@ def draw_portail(d, nom, mot_de_passe, ip, erreur=None, delai_min=10):
             y += 34
     y = H - 72
     _pointilles(d, x, y - 12, W - 2 * x)
-    _text_grey(d, "Le cadre redemarre ensuite et affiche l'espece du jour.", x, y, 2)
-    _text_grey(d, "Sans reponse en %d min, il reessaie la box (coupure de courant)."
+    _text_grey(d, "Le cadre redémarre ensuite et affiche l'espèce du jour.", x, y, 2)
+    _text_grey(d, "Sans réponse en %d min, il réessaie la box (coupure de courant)."
                % delai_min, x, y + 22, 2)
-    _text_grey(d, "Pour changer de box plus tard : bouton E maintenu au demarrage.",
+    _text_grey(d, "Pour changer de box plus tard : bouton E maintenu au démarrage.",
                x, y + 44, 2)

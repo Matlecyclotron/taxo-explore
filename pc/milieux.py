@@ -30,7 +30,7 @@ SOURCE_MAX = 4000          # caracteres par source (sections Wikipedia parfois t
 PHRASE_MAX = 130           # caracteres, environ 3 lignes a l'ecran
 DOSSIER = os.path.join(CACHE, "milieux-ia")
 LOT = os.path.join(DOSSIER, "lot-en-cours.json")
-SOURCE_AFFICHEE = "resume IA d'apres TAXREF, INPN, Wikipedia"
+SOURCE_AFFICHEE = "résumé IA d'après TAXREF, INPN, Wikipédia"
 
 # Repli sans IA, d'apres le code habitat TAXREF seul
 REPLIS = {
@@ -39,7 +39,7 @@ REPLIS = {
     3: "Vit sur la terre ferme.",
     4: "Vit en mer et en eau douce.",
     5: "Partage sa vie entre la mer et la terre ferme.",
-    6: "Vit en eau saumatre (lagunes, estuaires).",
+    6: "Vit en eau saumâtre (lagunes, estuaires).",
     7: "Vit sur les terres, pas en mer.",
     8: "Vit sur la terre ferme et se reproduit en eau douce.",
 }
@@ -81,13 +81,16 @@ def sources(e, fiche_texte):
         "milieu TAXREF": taxref.MILIEUX.get(code, "inconnu"),
         "habitat (fiche INPN)": inpn[:SOURCE_MAX],
         "habitat (Wikipedia)": wiki[:SOURCE_MAX],
-        "description": fiche_texte,
+        # Sans accents, comme lors de la generation de decembre 2026 : sinon
+        # l'empreinte change et toutes les phrases seraient a refaire.
+        "description": textes.sans_accents(fiche_texte),
     }
 
 
 def demande(e, src):
     """Parametres de messages.create pour une espece."""
-    parties = ["Espece : %s (%s), %s." % (e["nom"], e["latin"], e["groupe"])]
+    parties = ["Espece : %s (%s), %s." % (e["nom"], e["latin"],
+                                           textes.sans_accents(e["groupe"]))]
     for k in ("milieu TAXREF", "habitat (fiche INPN)", "habitat (Wikipedia)", "description"):
         if src[k]:
             parties.append("<%s>\n%s\n</%s>" % (k, src[k].strip(), k))
@@ -114,7 +117,7 @@ def nettoyer(phrase):
     # Si le modele s'est corrige ("Je corrige : ... Version conforme : ..."),
     # garder la derniere ligne non vide.
     lignes = [l for l in (phrase or "").splitlines() if l.strip()]
-    p = textes.sans_accents(lignes[-1] if lignes else "").strip().strip('"').strip()
+    p = textes.pour_affichage(lignes[-1] if lignes else "").strip().strip('"«» ').strip()
     if p.rstrip(".").upper() == AUCUN or re.search(
             r"(?i)\b(?:les|des|aux|ces) sources\b|sources? (?:fournies|ne )|\bconsigne", p):
         return ""                   # rien de precis : repli sur le code TAXREF
@@ -136,7 +139,11 @@ def en_cache(cd_nom, params):
             d = json.load(f)
     except (OSError, ValueError):
         return None
-    return d["phrase"] if d.get("empreinte") == _empreinte(params) else None
+    if d.get("empreinte") != _empreinte(params):
+        return None
+    # recalculee depuis la reponse brute : nettoyer() peut evoluer sans
+    # nouvel appel a l'API (refus ou erreur : brut vide -> None)
+    return nettoyer(d["brut"]) if d.get("brut") else None
 
 
 def _enregistrer(cd_nom, params, brut):

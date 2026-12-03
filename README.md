@@ -58,12 +58,13 @@ Reflasher une variante « with-filesystem » efface la mémoire du Pico, donc au
 ### 2. Copier le code
 
 ```bash
-mpremote cp pico/*.py :     # 8 fichiers à la racine du Pico
+mpremote cp pico/*.py :         # 9 fichiers à la racine du Pico
+mpremote cp -r pico/polices :   # police avec accents (dossier /polices)
 mpremote ls
 mpremote exec "import sdcard"   # s'il manque : mpremote mip install sdcard
 ```
 
-Avec Thonny : interpréteur « MicroPython (Raspberry Pi Pico) », puis clic droit sur les fichiers > « Upload to / ».
+Avec Thonny : interpréteur « MicroPython (Raspberry Pi Pico) », puis clic droit sur les fichiers et le dossier `polices` > « Upload to / ».
 
 ### 3. Préparer la carte microSD
 
