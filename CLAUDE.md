@@ -1,0 +1,146 @@
+# CLAUDE.md — Écran « Espèce du jour »
+
+Le propriétaire du projet (Mathieu) écrit en français : réponds en français.
+
+## Objectif
+
+Un cadre e-ink posé chez soi, alimenté sur secteur, qui présente **une espèce animale de France par jour** :
+- **à gauche, en couleur :** une photo de l'espèce ;
+- **à droite, en monochrome :** nom commun, nom latin, classification courte, quelques lignes de description, la date et les crédits (texte et photo).
+
+Projet frère d'**astro-weather-hub** (système solaire + météo de l'espace), dont il reprend le matériel, l'outillage et plusieurs modules.
+
+## Matériel
+
+- Pimoroni **Inky Frame 7.3"** : Raspberry Pi Pico W, écran 800×480, 7 couleurs (noir, blanc, vert, bleu, rouge, jaune, orange), **lecteur de carte microSD**. Un rafraîchissement prend environ 30 à 40 s.
+- Firmware **MicroPython Pimoroni pour Inky Frame**, qui fournit `picographics`, `inky_frame` et `jpegdec` (décodage JPEG avec tramage 7 couleurs).
+- Police `bitmap8` sans accents : **tous les textes affichés sont écrits sans accents**.
+
+## Principe : tout est préparé sur le PC
+
+Le Pico n'appelle **aucune API de données**. Un script PC fabrique à l'avance le contenu de la carte SD : une fiche texte et une photo JPEG par espèce. Le Pico ne fait que lire l'heure (NTP), choisir l'espèce du jour, lire ses deux fichiers et dessiner.
+
+Raisons : les API de l'INPN sont instables depuis la cyberattaque contre le MNHN (été 2025), le Pico n'a qu'environ 200 ko de RAM libre, et retirer les accents, couper les textes ou redimensionner les images se fait bien mieux sur PC.
+
+### Sources de données (côté PC uniquement)
+
+| Besoin | Source | Remarques |
+|---|---|---|
+| Liste des espèces, nom commun, nom latin, classification | **TAXREF v18 publié sur GBIF** : archive Darwin Core `https://ipt.gbif.fr/archive.do?r=taxref` (`dwca-taxref-v4.17.zip`, licence **CC BY 4.0**), décompressée dans `data/dwca-taxref/`. Le site de l'INPN était en erreur 500 (décembre 2026). | `taxon.txt` (tabulé, ~709 000 lignes) : garder `taxonRank == "species"`, `kingdom == "Animalia"` (règne configurable), `taxonID == acceptedNameUsageID` (nom valide), `vernacularName` non vide. `taxonID` = cd_nom. `vernacularName` est au format « Salamandre tachetée (La) » : retirer l'article entre parenthèses. Classification : colonnes `phylum`, `class`, `order`, `family`. `vernacularname.txt` : noms alternatifs par langue et lieu. **Pas de statut de présence en métropole** dans cette archive (pas d'équivalent de la colonne `FR`) : voir « Présence en France ». |
+| Présence en France métropolitaine | **GBIF** : `https://api.gbif.org/v1/occurrence/search?country=FR&taxon_key=1&limit=0&facet=speciesKey` | Le code pays `FR` exclut l'outre-mer (codes propres : GF, RE, YT…). Le nombre d'observations par espèce peut aussi servir à privilégier les espèces courantes. Lien GBIF → TAXREF via Wikidata (`P846`) ou le nom latin. **Méthode à valider à l'étape 1.** |
+| Lien cd_nom → Wikipédia FR, image, iNaturalist | **Wikidata**, une requête SPARQL sur `https://query.wikidata.org/sparql` | Propriétés : `P3186` (TAXREF ID = cd_nom), `P18` (image Commons), `P3151` (iNaturalist taxon ID), `P846` (GBIF taxon ID), lien de site `frwiki`. |
+| Texte court | **Wikipédia FR** : `https://fr.wikipedia.org/api/rest_v1/page/summary/{titre}` | Champ `extract` (texte brut). Ignorer `type == "disambiguation"`. Titre avec `_` et encodé pour l'URL. Licence CC BY-SA. |
+| Texte court (bonus) | **Fiche INPN** : `https://taxref.mnhn.fr/api/taxa/{cd_nom}/factsheet` | Champ `text` en HTML, par rubriques (Taille/poids, Diagnose, Biologie…). Beaucoup d'espèces n'en ont pas. Si l'API répond et qu'une fiche existe, elle est **prioritaire** sur Wikipédia (plus descriptive). Créditer le champ `author`. |
+| Photo | **Wikimedia Commons** (image P18), ou **iNaturalist** (`https://api.inaturalist.org/v1/taxa/{id}`, champ `default_photo`) | Toujours relever l'auteur et la licence de **chaque** photo. Écarter les photos sans licence Creative Commons (`license_code` vide ou « all rights reserved »). |
+
+Les statuts de conservation (Liste rouge, protection, BDC) **ne sont pas utilisés** : décision de Mathieu.
+
+Toutes les requêtes HTTP du script envoient un **User-Agent descriptif** (exigé par Wikimedia), avec une pause entre deux appels, et mettent les réponses en cache dans `pc/cache/` pour ne jamais refaire un appel déjà fait.
+
+## Architecture
+
+```
+pc/
+  prepare_especes.py   # TAXREF + Wikidata + Wikipedia (+ INPN) + photos -> sd/
+  render_mockup.py     # maquette PNG, FakePicoGraphics + FakeJPEG (Pillow)
+  simulateur.py/.html  # simulateur web local (repris d'astro-weather-hub)
+  cache/               # réponses API brutes (non versionné)
+data/                  # dwca-taxref/ : TAXREF v18 Darwin Core (non versionné)
+sd/                    # contenu à copier à la racine de la carte SD (non versionné)
+  especes/
+    index.txt          # nombre d'espèces N, version de la préparation
+    0000.txt 0000.jpg
+    0001.txt 0001.jpg
+    ...
+pico/
+  config.py            # Wi-Fi, fuseau (UTC_OFFSET, EU_DST), HEURE_RAFRAICHISSEMENT
+  config_local.py      # vrais identifiants Wi-Fi (non versionné, importé par config.py)
+  net.py               # Wi-Fi, NTP (sync_time, utc_now) — repris d'astro-weather-hub
+  dates.py             # days_from_civil, civil_from_days, heure d'été UE, local_now — repris de spaceweather.py
+  sd.py                # montage de la carte SD sur /sd
+  espece.py            # choix de l'espèce du jour, lecture de NNNN.txt
+  layout.py            # dessin 800x480
+  main.py              # boucle principale
+```
+
+### Format d'une fiche `NNNN.txt`
+
+Texte UTF-8 **déjà sans accents**, une clé par ligne, lu ligne à ligne par le Pico :
+
+```
+nom=Moineau soulcie
+latin=Petronia petronia
+groupe=Oiseaux - Passeridae
+taille=15 a 17 cm, 28 a 32 g
+texte=Le plus grand des moineaux de France : tete large, gros bec couleur chair...
+source_texte=Fiche INPN (J. Comolet-Tirman)
+photo=J.-C. de Massary, CC BY-NC-SA
+```
+
+`taille` est facultative (fiche INPN seulement). `texte` est coupé **sur une fin de phrase** à `TEXTE_MAX` caractères (environ 500 ; à ajuster d'après la maquette).
+
+### Photos `NNNN.jpg`
+
+Préparées par le script : recadrées et redimensionnées **exactement** à la zone photo de `layout.py`, enregistrées en **JPEG baseline** (pas progressif, sinon `jpegdec` échoue), qualité ~85. Le tramage 7 couleurs est fait par `jpegdec` sur le Pico, pas sur le PC.
+
+### Choix de l'espèce du jour
+
+L'ordre des espèces est **mélangé une fois pour toutes sur le PC** (graine fixe), puis numéroté. Sur le Pico : `index = days_from_civil(date_locale) % N`. Déterministe, pas de `random`, pas de LCG, la même espèce toute la journée, aucune répétition avant N jours.
+
+### Boucle `main.py`
+
+Wi-Fi → NTP → Wi-Fi coupé → montage SD → choix de l'espèce → `layout.draw_screen(display, fiche, chemin_jpeg)` → `display.update()` → attente jusqu'au lendemain à `HEURE_RAFRAICHISSEMENT` (heure locale). Un seul rafraîchissement par jour.
+
+## Commandes
+
+```bash
+pip install pillow requests
+python pc/prepare_especes.py --taxref data/dwca-taxref --nombre 365    # remplit sd/
+python pc/prepare_especes.py --taxref data/dwca-taxref --apercu 20     # 20 fiches en texte, sans télécharger de photo
+python pc/render_mockup.py                                               # maquette de l'espèce du 2026-12-03
+python pc/render_mockup.py --date 2027-06-10 --vive -o pc/maquette_juin_2027.png
+python pc/render_mockup.py --index 42                                    # forcer une espèce
+python pc/simulateur.py                                                  # http://127.0.0.1:8000
+mpremote cp pico/*.py :                                                  # copie du code sur le Pico
+# puis copier le dossier sd/especes/ à la racine de la carte microSD
+```
+
+`--vive` utilise des couleurs saturées pour l'écran du PC. Sans cette option, la palette imite les encres réelles, plus ternes. Après chaque changement de mise en page, régénère `pc/maquette.png`, `pc/maquette_couleurs_vives.png` et `pc/maquette_juin_2027.png`, puis regarde le résultat.
+
+## Règles de code
+
+- `pico/*.py` doit rester **compatible MicroPython** : pas de `datetime`, pas de f-strings complexes, pas de `random`, pas de bibliothèque externe, pas de `json.load` sur de gros fichiers. La maquette PC importe ces modules **sans les modifier**.
+- `layout.py` n'utilise que l'API PicoGraphics (`set_pen`, `clear`, `rectangle`, `circle`, `line`, `pixel`, `triangle`, `text`, `measure_text`) et `jpegdec`. Toute nouvelle primitive doit aussi être ajoutée à `FakePicoGraphics` / `FakeJPEG` dans `pc/render_mockup.py`.
+- Lire les fiches **ligne à ligne** ; ne jamais charger un fichier entier dont la taille n'est pas bornée.
+- Le retrait des accents, le nettoyage du HTML des fiches INPN et la coupe des textes se font **uniquement dans `prepare_especes.py`**.
+- `FakeJPEG` (maquette) imite `jpegdec` avec Pillow : ouverture du fichier, conversion vers la palette 7 couleurs avec tramage Floyd-Steinberg, collage à (x, y).
+
+## Décisions de design
+
+Validées par Mathieu :
+- Une espèce par jour, **animaux** de France métropolitaine (le règne reste un paramètre de `prepare_especes.py`).
+- **Pas de statut de conservation** à l'écran.
+- Sources : TAXREF pour la liste, Wikidata pour les liens, Wikipédia FR pour le texte (fiche INPN en priorité quand elle existe), Commons ou iNaturalist pour les photos.
+
+Proposées, **à valider avec Mathieu avant de les figer** :
+- Reprendre le style d'astro-weather-hub : **thème sombre**, couleur réservée à la photo, panneau droit **monochrome** (blanc + gris tramé `_text_grey`, `_grey_rect`).
+- Photo à gauche sur toute la hauteur (environ 400×480), texte à droite.
+- **Pas d'horloge** : seule la date est affichée.
+- Ligne de crédits en bas à droite, en gris : « Texte : Wikipedia (CC BY-SA) » ou « Texte : fiche INPN (auteur) », et « Photo : auteur, licence ».
+- Espèces retenues seulement si elles ont **à la fois** un texte et une photo sous licence CC.
+
+## Licences et dépôt Git
+
+- **Ne jamais versionner** `data/` (TAXREF), `pc/cache/` ni `sd/` : les photos appartiennent à leurs auteurs, et on ne redistribue pas les données tierces (la version GBIF de TAXREF est en CC BY 4.0, mais les conditions de l'INPN interdisent de remettre en ligne le référentiel sans autorisation de PatriNat). Créditer « TAXREF v18, PatriNat (OFB-MNHN-CNRS-IRD), CC BY 4.0 ». Les mettre dans `.gitignore`. On versionne le **script** qui produit ces fichiers, pas les fichiers.
+- Usage strictement personnel et non commercial : compatible avec les licences CC BY-NC et CC BY-NC-SA, **à condition d'afficher l'auteur et la licence** de chaque photo et la source de chaque texte.
+
+## Non testé / à vérifier
+
+- Disponibilité réelle des API depuis le PC de Mathieu : `taxref.mnhn.fr/api` (souvent indisponible depuis la cyberattaque), Wikidata, Wikipédia, iNaturalist. Les formats de réponse de l'API TAXREF ont été déduits d'enregistrements de 2022 (paquet R `rtaxref`).
+- ~~Noms des colonnes de TAXREF~~ : vérifiés sur l'archive GBIF (136 236 espèces animales valides, toutes régions). Reste à établir la présence en métropole (GBIF, étape 1).
+- Nombre d'espèces animales qui ont à la fois un article Wikipédia FR, un lien Wikidata P3186 et une photo sous licence CC.
+- Qualité des introductions Wikipédia pour les petites espèces (insectes, araignées) : parfois une seule ligne. Envisager une longueur minimale de texte pour retenir une espèce.
+- API exacte de `jpegdec` sur le firmware installé (`JPEG(display)`, `open_file()`, `decode(x, y, scale, dither=True)`), et montage de la carte SD (`sdcard.SDCard` sur `SPI(0)`, broches propres à l'Inky Frame).
+- Rendu réel d'une photo tramée en 7 couleurs d'encre, surtout pour les espèces ternes (brun, gris).
+- Mémoire pendant le décodage JPEG et le dessin, à mesurer avec `gc.mem_free()`.
+- Rendu réel de la police `bitmap8` (la maquette l'imite avec DejaVu Sans Bold) et lisibilité du gris tramé.

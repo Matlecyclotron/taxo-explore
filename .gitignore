@@ -1,0 +1,11 @@
+# Donnees tierces : jamais versionnees (TAXREF, reponses API, photos des auteurs)
+data/
+pc/cache/
+sd/
+
+# Python
+__pycache__/
+*.pyc
+
+# Configuration locale du Pico (mot de passe Wi-Fi)
+pico/config_local.py
