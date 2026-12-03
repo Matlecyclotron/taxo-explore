@@ -1,0 +1,9 @@
+# Photos ou especes ecartees a la main, d'apres la planche-contact (pc/planches/).
+#   <cd_nom> <photo>   ecarte cette photo : le candidat suivant est essaye
+#   <cd_nom> *         ecarte l'espece
+# Exemple :
+#   4117 inat-12345678   # branche gardee avec l'oiseau
+
+1846 Coelotes-terrestris-er
+3953 inat-59611753
+

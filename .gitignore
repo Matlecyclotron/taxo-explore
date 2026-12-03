@@ -9,3 +9,10 @@ __pycache__/
 
 # Configuration locale du Pico (mot de passe Wi-Fi)
 pico/config_local.py
+
+# Environnement Python local (rembg)
+.venv/
+
+# Images contenant des photos d'auteurs (planches de verification)
+pc/planches/
+pc/planche*.png

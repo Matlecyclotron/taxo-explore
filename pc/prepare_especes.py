@@ -11,8 +11,13 @@ l'article Wikipedia FR, les images Commons (P18) et l'identifiant iNaturalist
 Etape 3 (textes) : fiche INPN si elle existe, sinon resume Wikipedia FR ;
 accents retires, texte coupe sur une fin de phrase.
 
-    python pc/prepare_especes.py --taxref data/dwca-taxref --stats
-    python pc/prepare_especes.py --taxref data/dwca-taxref --apercu 20
+Etape 4 (photos) : iNaturalist d'abord, Commons en secours ; licence CC ou
+domaine public ; animal detoure (rembg) sur fond blanc, cadre centre sur lui.
+Exclusions manuelles dans pc/exclusions.txt, d'apres la planche-contact.
+
+    python pc/prepare_especes.py --stats
+    python pc/prepare_especes.py --apercu 20
+    .venv/bin/python pc/prepare_especes.py --photos     # + planches dans pc/planches/
 """
 
 import argparse
@@ -25,6 +30,7 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
 
 import gbif      # noqa: E402
+import photos    # noqa: E402
 import taxref    # noqa: E402
 import textes    # noqa: E402
 import wikidata  # noqa: E402
@@ -152,6 +158,41 @@ def apercu(retenues, n):
     print("%d fiches sur %d ont un texte." % (len(echantillon) - sans_texte, len(echantillon)))
 
 
+EXCLUSIONS = os.path.join(ICI, "exclusions.txt")
+
+
+def preparer_fiches(retenues, journal=print):
+    """Texte puis photo pour chaque espece ; ne garde que les especes completes.
+
+    Renvoie [{"espece", "texte", "photo"}], dans l'ordre de `retenues`.
+    """
+    journal("Textes...")
+    avec_texte = []
+    for e in retenues:
+        t = textes.texte_espece(e)
+        if t:
+            avec_texte.append((e, t))
+    journal("  %d especes avec un texte" % len(avec_texte))
+
+    journal("Informations photo (iNaturalist, Commons)...")
+    inat = photos.infos_inat(i for e, _ in avec_texte for i in e["inat"])
+    commons = photos.infos_commons(f for e, _ in avec_texte for f in e["images"])
+    exclusions = photos.lire_exclusions(EXCLUSIONS)
+
+    journal("Photos (telechargement, detourage, recadrage)...")
+    fiches = []
+    for n, (e, t) in enumerate(avec_texte):
+        ph = photos.photo_espece(e, commons, inat, exclusions.get(e["cd_nom"], ()))
+        if ph:
+            fiches.append({"espece": e, "texte": t, "photo": ph})
+        if n % 100 == 0:
+            journal("  %d / %d" % (n, len(avec_texte)))
+    detourees = sum(1 for f in fiches if f["photo"]["detouree"])
+    journal("  %d especes avec texte et photo (%d detourees, %d photo entiere)"
+            % (len(fiches), detourees, len(fiches) - detourees))
+    return fiches
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -164,6 +205,8 @@ def main():
                    help="affiche la selection d'especes et s'arrete")
     p.add_argument("--apercu", type=int, metavar="N",
                    help="affiche N fiches en texte, sans photo, et s'arrete")
+    p.add_argument("--photos", action="store_true",
+                   help="prepare textes et photos, puis la planche-contact (pc/planches/)")
     a = p.parse_args()
 
     retenues = selection(a.taxref, a.regne, a.min_obs)
@@ -174,8 +217,13 @@ def main():
     if a.apercu:
         apercu(retenues, a.apercu)
         return
-    raise SystemExit("Textes et photos : etapes suivantes, pas encore ecrites. "
-                     "Utiliser --stats.")
+    if a.photos:
+        import planche_contact
+        fiches = preparer_fiches(retenues)
+        for chemin in planche_contact.planches(fiches):
+            print(chemin)
+        return
+    raise SystemExit("Ecriture de sd/ : etape 5, pas encore ecrite.")
 
 
 if __name__ == "__main__":

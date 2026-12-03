@@ -31,7 +31,7 @@ Raisons : les API de l'INPN sont instables depuis la cyberattaque contre le MNHN
 | Lien cd_nom → Wikipédia FR, image, iNaturalist | **Wikidata**, une requête SPARQL sur `https://query.wikidata.org/sparql` | Propriétés : `P3186` (TAXREF ID = cd_nom), `P18` (image Commons), `P3151` (iNaturalist taxon ID), `P846` (GBIF taxon ID), lien de site `frwiki`. |
 | Texte court | **Wikipédia FR** : `https://fr.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exsectionformat=wiki&redirects=1&titles={titre}` (`pc/textes.py`) | Introduction complète, complétée par la section « Description » (ou « Morphologie »…) si elle est courte. **Ne pas utiliser** `rest_v1/page/summary` : il ne renvoie que le premier paragraphe, souvent une seule phrase. Licence CC BY-SA. |
 | Texte court (bonus) | **Fiche INPN** : `https://taxref.mnhn.fr/api/taxa/{cd_nom}/factsheet`, **avec l'en-tête `Accept: application/hal+json`** (sinon HTTP 406) | Champ `text` en HTML, par rubriques `<h4>` (Taille, Diagnose, Biologie et éthologie, Biogéographie et écologie…). 404 = pas de fiche (mis en cache). Les erreurs serveur ne sont pas mises en cache (API instable : relancer). Rubriques Diagnose → Biologie → Écologie mises bout à bout jusqu'à `TEXTE_MAX`. Prise **seulement si elle est vulgarisée** (voir « Choix du texte »). Créditer le champ `author`. |
-| Photo | **Wikimedia Commons** (image P18), ou **iNaturalist** (`https://api.inaturalist.org/v1/taxa/{id}`, champ `default_photo`) | Toujours relever l'auteur et la licence de **chaque** photo. Écarter les photos sans licence Creative Commons (`license_code` vide ou « all rights reserved »). |
+| Photo | **iNaturalist** d'abord (`https://api.inaturalist.org/v1/taxa/{id1,id2,…}`, 30 identifiants par appel : `default_photo` puis `taxon_photos`, taille `large` = 1024 px), **Wikimedia Commons** (image P18, API `imageinfo` + `extmetadata`, 50 fichiers par appel) en secours (`pc/photos.py`) | Toujours relever l'auteur et la licence de **chaque** photo. Acceptées : CC (dont CC0) et domaine public ; refusées : `license_code` vide (tous droits réservés), licences non CC. Commons : JPEG seulement, taille minimale 400×480 (pas d'agrandissement). Taxon iNaturalist inactif : suivre `current_synonymous_taxon_ids`. |
 
 ### Choix du texte (décision de Mathieu, étape 3)
 
@@ -90,7 +90,13 @@ photo=J.-C. de Massary, CC BY-NC-SA
 
 ### Photos `NNNN.jpg`
 
-Préparées par le script : recadrées et redimensionnées **exactement** à la zone photo de `layout.py`, enregistrées en **JPEG baseline** (pas progressif, sinon `jpegdec` échoue), qualité ~85. Le tramage 7 couleurs est fait par `jpegdec` sur le Pico, pas sur le PC.
+Préparées par le script (`pc/photos.py`, décisions de Mathieu à l'étape 4) :
+- **animal détouré** avec `rembg` (modèle `isnet-general-use`, téléchargé une fois dans `~/.rembg/`, environ 1,5 s par photo sur CPU), posé sur **fond blanc** (encre pure, sans tramage) ;
+- cadre **centré sur l'animal** (boîte du masque + 10 % de marge) au rapport de la zone photo ; si le détourage échoue (masque < 2 % de l'image), recadrage central de la photo entière ;
+- contraste ×1,15 et saturation ×1,30 sur l'animal, pour mieux passer le tramage ;
+- dimensions **exactes** de la zone photo de `layout.py` (`photos.LARGEUR`, `photos.HAUTEUR`, 400×480 provisoirement : les garder synchronisées), **JPEG baseline** (pas progressif, sinon `jpegdec` échoue), qualité 85.
+
+Photos finales en cache dans `pc/cache/photos-finales/<cd_nom>.jpg` + `.json` (photo source, crédit). Vérification : planche-contact `pc/planches/planche_NN.png` (bordure rouge = détourage raté) ; photo ou espèce à écarter dans `pc/exclusions.txt` (`<cd_nom> <photo>` ou `<cd_nom> *`), puis relancer `--photos`. Le tramage 7 couleurs est fait par `jpegdec` sur le Pico, pas sur le PC.
 
 ### Choix de l'espèce du jour
 
@@ -104,9 +110,11 @@ Wi-Fi → NTP → Wi-Fi coupé → montage SD → choix de l'espèce → `layout
 
 ```bash
 pip install pillow requests
+python3 -m venv --system-site-packages .venv && .venv/bin/pip install "rembg[cpu]"   # détourage (étape 4)
 python pc/prepare_especes.py --taxref data/dwca-taxref --stats         # sélection des espèces (étape 1)
 python pc/prepare_especes.py --taxref data/dwca-taxref --nombre 365    # remplit sd/
 python pc/prepare_especes.py --taxref data/dwca-taxref --apercu 20     # 20 fiches en texte, sans télécharger de photo
+.venv/bin/python pc/prepare_especes.py --photos                          # textes + photos + planches-contact (pc/planches/)
 python pc/render_mockup.py                                               # maquette de l'espèce du 2026-12-03
 python pc/render_mockup.py --date 2027-06-10 --vive -o pc/maquette_juin_2027.png
 python pc/render_mockup.py --index 42                                    # forcer une espèce
@@ -141,7 +149,7 @@ Proposées, **à valider avec Mathieu avant de les figer** :
 
 ## Licences et dépôt Git
 
-- **Ne jamais versionner** `data/` (TAXREF), `pc/cache/` ni `sd/` : les photos appartiennent à leurs auteurs, et on ne redistribue pas les données tierces (la version GBIF de TAXREF est en CC BY 4.0, mais les conditions de l'INPN interdisent de remettre en ligne le référentiel sans autorisation de PatriNat). Créditer « TAXREF v18, PatriNat (OFB-MNHN-CNRS-IRD), CC BY 4.0 ». Les mettre dans `.gitignore`. On versionne le **script** qui produit ces fichiers, pas les fichiers.
+- **Ne jamais versionner** `data/` (TAXREF), `pc/cache/`, `sd/`, `pc/planches/` ni `.venv/` : les photos appartiennent à leurs auteurs, et on ne redistribue pas les données tierces (la version GBIF de TAXREF est en CC BY 4.0, mais les conditions de l'INPN interdisent de remettre en ligne le référentiel sans autorisation de PatriNat). Créditer « TAXREF v18, PatriNat (OFB-MNHN-CNRS-IRD), CC BY 4.0 ». Les mettre dans `.gitignore`. On versionne le **script** qui produit ces fichiers, pas les fichiers.
 - Usage strictement personnel et non commercial : compatible avec les licences CC BY-NC et CC BY-NC-SA, **à condition d'afficher l'auteur et la licence** de chaque photo et la source de chaque texte.
 
 ## Non testé / à vérifier

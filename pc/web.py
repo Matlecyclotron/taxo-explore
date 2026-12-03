@@ -90,3 +90,34 @@ def get_json(url, params=None, espace="divers", timeout=120, essais=3,
                   f, ensure_ascii=False)
     os.replace(tmp, chemin)
     return donnees
+
+
+def get_bytes(url, espace="fichiers", timeout=120, essais=3):
+    """GET -> octets (images), avec cache disque. Meme politesse que get_json."""
+    h = hashlib.sha1(url.encode("utf-8")).hexdigest()
+    chemin = os.path.join(CACHE, espace, h[:2], h)
+    if os.path.exists(chemin):
+        with open(chemin, "rb") as f:
+            return f.read()
+    hote = urlsplit(url).netloc
+    erreur = None
+    for essai in range(essais):
+        _attendre(hote)
+        try:
+            r = _session.get(url, timeout=timeout)
+        except requests.RequestException as e:
+            erreur = e
+            time.sleep(5 * (essai + 1))
+            continue
+        if r.status_code in (429, 500, 502, 503, 504):
+            erreur = ErreurHTTP("%s : HTTP %d" % (url, r.status_code))
+            time.sleep(15 * (essai + 1))
+            continue
+        if r.status_code != 200:
+            raise ErreurHTTP("%s : HTTP %d" % (url, r.status_code))
+        os.makedirs(os.path.dirname(chemin), exist_ok=True)
+        with open(chemin + ".tmp", "wb") as f:
+            f.write(r.content)
+        os.replace(chemin + ".tmp", chemin)
+        return r.content
+    raise ErreurHTTP("%s : echec apres %d essais (%s)" % (url, essais, erreur))
