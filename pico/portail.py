@@ -8,7 +8,8 @@
 # les identifiants sont enregistres dans /wifi.txt (memoire flash du Pico)
 # et l'appelant redemarre le Pico.
 #
-# Module independant du projet : a copier tel quel dans astro-weather-hub.
+# Module commun a taxo-explore et astro-weather-hub (il n'importe rien du
+# projet) : garder les deux copies identiques.
 # Aucune bibliotheque externe ; teste aussi sous CPython (pc/test_portail.py),
 # avec un faux module `network`.
 
