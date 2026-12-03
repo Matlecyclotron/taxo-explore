@@ -10,7 +10,8 @@
 #
 # Module commun a taxo-explore et astro-weather-hub (il n'importe rien du
 # projet) : garder les deux copies identiques.
-# Aucune bibliotheque externe ; teste aussi sous CPython (pc/test_portail.py),
+# Textes de la page avec accents (le telephone les affiche, pas l'ecran
+# e-ink). Aucune bibliotheque externe ; teste aussi sous CPython (pc/test_portail.py),
 # avec un faux module `network`.
 
 import select
@@ -131,7 +132,7 @@ def page_formulaire(titre, reseaux, erreur=None):
     for i, nom in enumerate(reseaux):
         l.append("<label><input type='radio' name='ssid' value='%s'%s> %s</label>"
                  % (echapper(nom), " checked" if i == 0 else "", echapper(nom)))
-    l.append("<label>Autre reseau (nom exact) :"
+    l.append("<label>Autre réseau (nom exact) :"
              "<input type='text' name='autre' autocapitalize='none'></label>")
     l.append("<label>Mot de passe du Wi-Fi :"
              "<input type='password' name='mdp' autocapitalize='none'></label>")
@@ -267,14 +268,14 @@ def servir(titre, reseaux, erreur=None, delai_s=600, ip=IP,
                         ssid = (champs.get("autre") or "").strip() or champs.get("ssid", "")
                         if not ssid:
                             _repondre(conn, "200 OK", page_formulaire(
-                                titre, reseaux, "Choisissez un reseau."))
+                                titre, reseaux, "Choisissez un réseau."))
                             continue
                         enregistrer(ssid, champs.get("mdp", ""))
                         journal("Portail : identifiants enregistres pour %s" % ssid)
                         _repondre(conn, "200 OK", page_message(
-                            "C'est enregistre", "Le cadre redemarre et se connecte a "
+                            "C'est enregistré", "Le cadre redémarre et se connecte à "
                             "%s. Si le mot de passe est faux, ce reseau de "
-                            "configuration reapparaitra dans une minute." % ssid))
+                            "configuration réapparaîtra dans une minute." % ssid))
                         time.sleep(1)
                         return ssid, champs.get("mdp", "")
                     if chemin == "/":

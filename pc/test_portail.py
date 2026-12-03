@@ -85,7 +85,7 @@ def main():
                                         "mdp": "mot de passe=é&+"}).encode()
         r = urllib.request.urlopen("http://127.0.0.1:%d/enregistrer" % PORT_HTTP,
                                    corps, timeout=5)
-        assert r.status == 200 and "enregistre" in r.read().decode()
+        assert r.status == 200 and "enregistré" in r.read().decode()
         t.join(10)
         assert resultat["r"] == ("Livebox-1234", "mot de passe=é&+"), resultat
         assert portail.lire_identifiants() == ("Livebox-1234", "mot de passe=é&+")

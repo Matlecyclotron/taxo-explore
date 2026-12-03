@@ -16,6 +16,12 @@ Projet frère d'**astro-weather-hub** (système solaire + météo de l'espace), 
 - Firmware **MicroPython Pimoroni pour Inky Frame**, qui fournit `picographics`, `inky_frame` et `jpegdec` (décodage JPEG avec tramage 7 couleurs).
 - Police `bitmap8` sans accents : **tous les textes affichés sont écrits sans accents**.
 
+## État d'avancement (3 décembre 2026)
+
+- **Étapes 0 à 7 faites** : sélection des espèces, liens, textes, photos, milieux (phrases IA), écriture de `sd/` (2 343 espèces), mise en page et maquettes, code du Pico (`main.py`, `sd.py`, `espece.py`, `layout.py`, `portail.py`).
+- **Étape 8 (tests sur le matériel) en attente : Mathieu n'a pas encore reçu l'Inky Frame.** Rien n'a encore tourné sur un vrai Pico W ; tout le code Pico n'a été vérifié que sur PC (maquettes `pc/render_mockup.py`, test du portail `pc/test_portail.py`). La liste des points à vérifier est dans « Non testé / à vérifier » ci-dessous. À la réception : flasher le firmware Pimoroni, copier `pico/*.py`, copier `sd/especes/` sur la carte microSD, puis dérouler cette liste.
+- Étape 9 (finitions) après les tests : ajustements de mise en page selon le rendu réel, README d'installation.
+
 ## Principe : tout est préparé sur le PC
 
 Le Pico n'appelle **aucune API de données**. Un script PC fabrique à l'avance le contenu de la carte SD : une fiche texte et une photo JPEG par espèce. Le Pico ne fait que lire l'heure (NTP), choisir l'espèce du jour, lire ses deux fichiers et dessiner.
@@ -172,6 +178,8 @@ Mise en page validée par Mathieu (étape 6, `pico/layout.py`) :
 - Usage strictement personnel et non commercial : compatible avec les licences CC BY-NC et CC BY-NC-SA, **à condition d'afficher l'auteur et la licence** de chaque photo et la source de chaque texte.
 
 ## Non testé / à vérifier
+
+À faire à l'étape 8, **dès réception du matériel** (pas encore reçu au 3 décembre 2026).
 
 - Disponibilité réelle des API depuis le PC de Mathieu : `taxref.mnhn.fr/api` (souvent indisponible depuis la cyberattaque), Wikidata, Wikipédia, iNaturalist. Les formats de réponse de l'API TAXREF ont été déduits d'enregistrements de 2022 (paquet R `rtaxref`).
 - ~~Noms des colonnes de TAXREF et présence en métropole~~ : vérifiés à l'étape 1 (décembre 2026). 12 176 espèces animales valides avec un nom français, 11 555 reliées à GBIF par Wikidata, 5 478 observées au moins 10 fois en métropole (4 038 au moins 100 fois).
